@@ -1,0 +1,58 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+A Java annotation processor that generates midPoint/ConnId connector boilerplate. A user annotates a POJO with `@ConnectorModel`, and at compile time the processor writes a sibling class `<ClassName>Builders` with two static methods:
+- `objectClassInfoBuilder()` → an `ObjectClassInfoBuilder` with one `AttributeInfo` per field (the schema)
+- `connectorObjectBuilder(<ClassName> data)` → a `ConnectorObjectBuilder` with uid/name set and one `addAttribute` per field (the values)
+
+## Build and test
+
+Maven multi-module project on Java 17 (`maven.compiler.source/target`). There is no Maven wrapper, so use the system `mvn`.
+
+```bash
+mvn clean install                 # build everything, install to ~/.m2
+mvn -B verify                     # what CI runs (tests + JaCoCo report)
+mvn -pl annotation-processor -am test -Dtest=BasicTest -Dsurefire.failIfNoSpecifiedTests=false   # single test class
+mvn -pl annotation-processor -am test -Dtest=BasicTest#test -Dsurefire.failIfNoSpecifiedTests=false   # single test method
+```
+
+`-am` is needed because `annotation-processor` depends on the `codegen-core` snapshot. `-Dsurefire.failIfNoSpecifiedTests=false` is needed because `codegen-core` has no tests. There is no linter or formatter configured.
+
+## Modules
+
+- **`codegen-core`**: the API that end users depend on: annotations (`@ConnectorModel`, `@ConnectorAttribute`, `@UidField`, `@NameField`, `@EnumAttribute`, `@IgnoreAttribute`), `ReportingPolicy`, `AnnotationDefaults` (the default values for annotation attributes live here, not inline), and a small `ObjectClassInfoBuilderUtil`. ConnId is `provided` scope here. All annotations use `RetentionPolicy.CLASS`, so they aren't visible via runtime reflection.
+- **`annotation-processor`**: the processor. It depends on `codegen-core`, ConnId (compile scope), Palantir JavaPoet (`com.palantir.javapoet`, not `com.squareup`), and Google AutoService. `@AutoService(Processor.class)` generates the `META-INF/services` registration, which is why the module's own compiler plugin runs `auto-service` as an annotation processor.
+
+## Processor pipeline
+
+`MidPointModelProcessor` → `ConnectorObjectBuilderGenerator.generate()` → `ConnectorModelPreprocessor.prepareClassMeta()` → JavaPoet output via `Filer`.
+
+1. **Preprocess (`generator/util/ConnectorModelPreprocessor`)**: turns the annotated `TypeElement` into a `ClassMeta` (names, target package, `ObjectClassMeta`) plus a list of `FieldMeta`. All validation and type analysis happens here:
+   - Every non-`@IgnoreAttribute` field becomes an attribute. The attribute name and getter name come from `@ConnectorAttribute` or JavaBean defaults (`is` prefix only for primitive `boolean`).
+   - The getter is located by name on the same class and must take no parameters. A missing getter is handled according to `missingGetterPolicy` (`ERROR` throws `MissingGetterException`).
+   - Type mapping: enums become `String` attributes, read via `@EnumAttribute.toStringMethod` (default `name`). Arrays, `List<T>`, and `Set<T>` become multivalued attributes of the element type. Support is decided by matching `TypeName.toString()` against the `SUPPORTED_BASIC_CLASSES` FQN set, and unsupported types are reported according to `unsupportedTypePolicy` and then skipped during generation.
+   - Exactly one `@UidField` and one `@NameField` are required (they may be the same field).
+2. **Object class (`meta/ObjectClassMeta`)**: `__ACCOUNT__` / `__GROUP__` / `__ALL__` map to the ConnId `ObjectClass` constants. Any other string produces a custom `new ObjectClass("...")`.
+3. **Generate (`ConnectorObjectBuilderGenerator` + `PoetUtil`)**: builds the two `CodeBlock`s and writes the file. The generated parameter and local variable names are the constants `PARAM_CONNECTOR_BUILDER = "data"` and `BUILDER_NAME = "builder"`, which `PoetUtil` also references.
+
+Diagnostics go through `MessagingService` (a thin wrapper over `Messager` that formats with `String.format`). Use it with the offending `Element` so errors point at user source. The generator also `System.out.println`s the full generated source, so test output is noisy by design.
+
+## Tests
+
+Tests use Google `compile-testing` with JUnit 5. Each fixture is a plain `.java` file in `annotation-processor/src/test/resources/`, loaded with `JavaFileObjects.forResource(...)`. A test should:
+1. compile the fixture with `new MidPointModelProcessor()` and assert success
+2. recompile the fixture together with `compilation.generatedSourceFiles()` without the processor, to prove the generated code itself compiles
+
+`BasicTest` + `SampleClass.java` is the reference example.
+
+## Conventions
+
+- Every source file (Java and POM) starts with the Apache 2.0 license header (`Copyright 2025 Jakub Koláček`).
+- Package root: `dev.kolacek.midpoint.codegen`.
+
+## Release
+
+Releases are done only by the manual `release.yml` GitHub Actions workflow (`workflow_dispatch`). It strips `-SNAPSHOT`, deploys to Maven Central with `-P release` (GPG signing, sources and javadoc jars, `central-publishing-maven-plugin`), tags `vX.Y.Z`, then bumps the patch number to the next `-SNAPSHOT` and commits with `[skip ci]`. Don't hand-edit versions: the parent and both child POMs must stay in sync, and the workflow manages them.
