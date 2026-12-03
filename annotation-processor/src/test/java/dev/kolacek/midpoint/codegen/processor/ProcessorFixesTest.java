@@ -65,7 +65,50 @@ public class ProcessorFixesTest {
     public void uidFieldWithoutGetter() {
         Compilation compilation = compileFailing("UidWithoutGetterClass.java");
 
-        CompilationSubject.assertThat(compilation).hadErrorContaining("getId");
+        CompilationSubject.assertThat(compilation).hadErrorContaining("getId")
+                .inFile(JavaFileObjects.forResource("UidWithoutGetterClass.java"))
+                .onLine(27);
+    }
+
+    @Test
+    public void nonPublicClassWithCustomPackage() {
+        Compilation compilation = compileFailing("NonPublicClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Class NonPublicClass must be public");
+    }
+
+    @Test
+    public void nonPublicGetterWithCustomPackage() {
+        Compilation compilation = compileFailing("NonPublicGetterClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Getter getId must be public");
+    }
+
+    @Test
+    public void arrayUidField() {
+        Compilation compilation = compileFailing("ArrayUidClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("must hold a single value");
+    }
+
+    @Test
+    public void enumUidAndName() {
+        Compilation compilation = compileAndRecompile("EnumIdentifierClass.java");
+
+        CompilationSubject.assertThat(compilation)
+                .generatedSourceFile("dev.kolacek.generator.test.EnumIdentifierClassBuilders")
+                .contentsAsUtf8String()
+                .contains("builder.setUid(data.getKind() == null ? null : data.getKind().getCode())");
+    }
+
+    @Test
+    public void staticFieldsAreSkipped() {
+        Compilation compilation = compileAndRecompile("StaticFieldClass.java");
+
+        CompilationSubject.assertThat(compilation)
+                .generatedSourceFile("dev.kolacek.generator.test.StaticFieldClassBuilders")
+                .contentsAsUtf8String()
+                .doesNotContain("serialVersionUID");
     }
 
     private static Compilation compileAndRecompile(String resource) {

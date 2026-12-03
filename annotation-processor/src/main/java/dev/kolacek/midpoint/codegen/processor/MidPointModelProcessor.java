@@ -19,6 +19,7 @@ package dev.kolacek.midpoint.codegen.processor;
 import com.google.auto.service.AutoService;
 import dev.kolacek.midpoint.codegen.annotation.ConnectorModel;
 import dev.kolacek.midpoint.codegen.processor.generator.ConnectorObjectBuilderGenerator;
+import dev.kolacek.midpoint.codegen.processor.generator.exception.InaccessibleElementException;
 import dev.kolacek.midpoint.codegen.processor.generator.exception.MissingGetterException;
 import dev.kolacek.midpoint.codegen.processor.generator.exception.MissingIdentifierFieldException;
 
@@ -58,7 +59,7 @@ public class MidPointModelProcessor extends AbstractProcessor {
         ConnectorObjectBuilderGenerator generator = new ConnectorObjectBuilderGenerator(elementUtils, messagingService, typeUtils, filer);
         for (Element element : roundEnv.getElementsAnnotatedWith(ConnectorModel.class)) {
             if (element.getKind() != ElementKind.CLASS) {
-                messagingService.error(element, "@ConnectorObject can only be applied to classes.");
+                messagingService.error(element, "@ConnectorModel can only be applied to classes.");
                 continue;
             }
 
@@ -68,7 +69,9 @@ public class MidPointModelProcessor extends AbstractProcessor {
             } catch (IOException e) {
                 messagingService.error(classElement, "Failed to generate code for %s: %s", classElement.getQualifiedName(), e.getMessage());
             } catch (MissingGetterException e) {
-                messagingService.error(e.getElement() != null ? e.getElement() : classElement, "%s", e.getMessage());
+                messagingService.error(e.getElement(), "%s", e.getMessage());
+            } catch (InaccessibleElementException e) {
+                messagingService.error(e.getElement(), "%s", e.getMessage());
             } catch (MissingIdentifierFieldException e) {
                 // Already reported by ConnectorModelPreprocessor.validateUidAndNameFields, only skip generation
             }

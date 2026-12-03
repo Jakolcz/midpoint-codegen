@@ -20,6 +20,7 @@ import com.palantir.javapoet.TypeName;
 
 import javax.annotation.Nullable;
 import javax.lang.model.element.ExecutableElement;
+import javax.lang.model.element.VariableElement;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -35,6 +36,7 @@ public class FieldMeta {
     private boolean uidField;
     private boolean nameField;
     private boolean supported;
+    private VariableElement fieldElement;
 
     public FieldMeta() {
     }
@@ -91,6 +93,14 @@ public class FieldMeta {
 
     public void setGetter(@Nullable ExecutableElement getter) {
         this.getter = getter;
+    }
+
+    public VariableElement getFieldElement() {
+        return fieldElement;
+    }
+
+    public void setFieldElement(VariableElement fieldElement) {
+        this.fieldElement = fieldElement;
     }
 
     public Optional<EnumMeta> getEnumMeta() {

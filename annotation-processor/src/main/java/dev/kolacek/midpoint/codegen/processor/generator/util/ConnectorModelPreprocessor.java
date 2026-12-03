@@ -16,11 +16,13 @@
 
 package dev.kolacek.midpoint.codegen.processor.generator.util;
 
+import com.palantir.javapoet.ClassName;
 import com.palantir.javapoet.TypeName;
 import dev.kolacek.midpoint.codegen.annotation.*;
 import dev.kolacek.midpoint.codegen.config.AnnotationDefaults;
 import dev.kolacek.midpoint.codegen.config.ReportingPolicy;
 import dev.kolacek.midpoint.codegen.processor.MessagingService;
+import dev.kolacek.midpoint.codegen.processor.generator.exception.InaccessibleElementException;
 import dev.kolacek.midpoint.codegen.processor.generator.exception.MissingGetterException;
 import dev.kolacek.midpoint.codegen.processor.generator.meta.ClassMeta;
 import dev.kolacek.midpoint.codegen.processor.generator.meta.EnumMeta;
@@ -87,6 +89,7 @@ public class ConnectorModelPreprocessor {
         List<FieldMeta> fieldMetas = prepareFieldMetas(classElement);
 
         validateUidAndNameFields(fieldMetas, classElement);
+        validateAccessibility(classMeta, classElement, fieldMetas);
         classMeta.setFields(fieldMetas);
 
         return classMeta;
@@ -97,7 +100,8 @@ public class ConnectorModelPreprocessor {
         List<FieldMeta> fieldMetas = new LinkedList<>();
 
         for (Element element : classElement.getEnclosedElements()) {
-            if (element.getKind() != ElementKind.FIELD) {
+            // Static fields such as serialVersionUID aren't attributes
+            if (element.getKind() != ElementKind.FIELD || element.getModifiers().contains(Modifier.STATIC)) {
                 continue;
             }
 
@@ -115,6 +119,7 @@ public class ConnectorModelPreprocessor {
 
     public FieldMeta prepareFieldMeta(VariableElement fieldElement, ConnectorModel annotation) {
         FieldMeta fieldMeta = basicFieldMetaFromAnnotation(fieldElement);
+        fieldMeta.setFieldElement(fieldElement);
         ExecutableElement getterElement = findGetter(fieldMeta.getGetterName(), fieldElement);
         ReportingPolicy missingGetterPolicy = annotation.missingGetterPolicy();
 
@@ -238,6 +243,38 @@ public class ConnectorModelPreprocessor {
         if (nameCount != 1) {
             messagingService.error(classElement, "Each connector model must have exactly one field annotated with @NameField, found %d", nameCount);
         }
+
+        for (FieldMeta fieldMeta : fieldMetas) {
+            if ((fieldMeta.isUidField() || fieldMeta.isNameField()) && fieldMeta.isMultivalued()) {
+                messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must hold a single value, not an array or collection");
+            }
+        }
+    }
+
+    /**
+     * The generated class calls the model class and its getters, so they must be visible from the generated package.
+     */
+    private void validateAccessibility(ClassMeta classMeta, TypeElement classElement, List<FieldMeta> fieldMetas) {
+        boolean samePackage = classMeta.getGeneratedPackageName().equals(classMeta.getPackageName());
+        ClassName generatedClass = ClassName.get(classMeta.getGeneratedPackageName(), classMeta.getGeneratedClassName());
+
+        for (Element type = classElement; type instanceof TypeElement; type = type.getEnclosingElement()) {
+            if (!isAccessible(type, samePackage)) {
+                throw new InaccessibleElementException(type, String.format("Class %s must be public to be used by generated class %s", type.getSimpleName(), generatedClass));
+            }
+        }
+
+        for (FieldMeta fieldMeta : fieldMetas) {
+            ExecutableElement getter = fieldMeta.getGetter().orElse(null);
+            if (getter != null && !isAccessible(getter, samePackage)) {
+                throw new InaccessibleElementException(getter, String.format("Getter %s must be public to be used by generated class %s", getter.getSimpleName(), generatedClass));
+            }
+        }
+    }
+
+    private boolean isAccessible(Element element, boolean samePackage) {
+        Set<Modifier> modifiers = element.getModifiers();
+        return modifiers.contains(Modifier.PUBLIC) || (samePackage && !modifiers.contains(Modifier.PRIVATE));
     }
 
     /**
