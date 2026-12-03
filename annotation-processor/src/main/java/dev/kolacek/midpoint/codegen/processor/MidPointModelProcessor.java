@@ -19,6 +19,8 @@ package dev.kolacek.midpoint.codegen.processor;
 import com.google.auto.service.AutoService;
 import dev.kolacek.midpoint.codegen.annotation.ConnectorModel;
 import dev.kolacek.midpoint.codegen.processor.generator.ConnectorObjectBuilderGenerator;
+import dev.kolacek.midpoint.codegen.processor.generator.exception.MissingGetterException;
+import dev.kolacek.midpoint.codegen.processor.generator.exception.MissingIdentifierFieldException;
 
 import javax.annotation.processing.*;
 import javax.lang.model.SourceVersion;
@@ -62,9 +64,13 @@ public class MidPointModelProcessor extends AbstractProcessor {
 
             TypeElement classElement = (TypeElement) element;
             try {
-                generator.generate(classElement);   // TODO add MissingGetterException handling
+                generator.generate(classElement);
             } catch (IOException e) {
                 messagingService.error(classElement, "Failed to generate code for %s: %s", classElement.getQualifiedName(), e.getMessage());
+            } catch (MissingGetterException e) {
+                messagingService.error(e.getElement() != null ? e.getElement() : classElement, "%s", e.getMessage());
+            } catch (MissingIdentifierFieldException e) {
+                // Already reported by ConnectorModelPreprocessor.validateUidAndNameFields, only skip generation
             }
         }
         return true;
