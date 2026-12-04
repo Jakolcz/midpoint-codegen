@@ -31,10 +31,10 @@ mvn -pl annotation-processor -am test -Dtest=BasicTest#test -Dsurefire.failIfNoS
 `MidPointModelProcessor` → `ConnectorObjectBuilderGenerator.generate()` → `ConnectorModelPreprocessor.prepareClassMeta()` → JavaPoet output via `Filer`.
 
 1. **Preprocess (`generator/util/ConnectorModelPreprocessor`)**: turns the annotated `TypeElement` into a `ClassMeta` (names, target package, `ObjectClassMeta`) plus a list of `FieldMeta`. All validation and type analysis happens here:
-   - Every non-`@IgnoreAttribute` field becomes an attribute. The attribute name and getter name come from `@ConnectorAttribute` or JavaBean defaults (`is` prefix only for primitive `boolean`).
-   - The getter is located by name on the same class and must take no parameters. A missing getter is handled according to `missingGetterPolicy` (`ERROR` throws `MissingGetterException`).
+   - Every non-static, non-`@IgnoreAttribute` field becomes an attribute. The attribute name and getter name come from `@ConnectorAttribute` or JavaBean defaults (`is` prefix only for primitive `boolean`).
+   - The getter is located by name on the same class and must take no parameters. A missing getter is handled according to `missingGetterPolicy` (`ERROR` throws `MissingGetterException`). The class and its getters must be accessible from the generated package (public when `packageName` points elsewhere), otherwise `InaccessibleElementException` is thrown.
    - Type mapping: enums become `String` attributes, read via `@EnumAttribute.toStringMethod` (default `name`). Arrays, `List<T>`, and `Set<T>` become multivalued attributes of the element type. Support is decided by matching `TypeName.toString()` against the `SUPPORTED_BASIC_CLASSES` FQN set, and unsupported types are reported according to `unsupportedTypePolicy` and then skipped during generation.
-   - Exactly one `@UidField` and one `@NameField` are required (they may be the same field).
+   - Exactly one `@UidField` and one `@NameField` are required (they may be the same field), and neither may be an array or collection. The generator converts a non-String value to `String` for `setUid`/`setName`, enums via their `@EnumAttribute` method.
 2. **Object class (`meta/ObjectClassMeta`)**: `__ACCOUNT__` / `__GROUP__` / `__ALL__` map to the ConnId `ObjectClass` constants. Any other string produces a custom `new ObjectClass("...")`.
 3. **Generate (`ConnectorObjectBuilderGenerator` + `PoetUtil`)**: builds the two `CodeBlock`s and writes the file. The generated parameter and local variable names are the constants `PARAM_CONNECTOR_BUILDER = "data"` and `BUILDER_NAME = "builder"`, which `PoetUtil` also references.
 

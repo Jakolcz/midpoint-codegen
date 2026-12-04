@@ -33,6 +33,7 @@ import javax.lang.model.element.TypeElement;
 import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
 import java.io.IOException;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
 
@@ -59,9 +60,9 @@ public class ConnectorObjectBuilderGenerator {
         ClassMeta classMeta = preprocessor.prepareClassMeta(classElement);
         ObjectClassMeta objectClassMeta = classMeta.getObjectClassMeta();
 
-        System.out.println("Generating class: " + classMeta.getClassName() + " in package: " + classMeta.getPackageName());
+        System.out.println("Generating class: " + classMeta.getClassName() + " in package: " + classMeta.getGeneratedPackageName());
 
-        ClassName generatedClass = ClassName.get(classMeta.getPackageName(), classMeta.getGeneratedClassName());
+        ClassName generatedClass = ClassName.get(classMeta.getGeneratedPackageName(), classMeta.getGeneratedClassName());
         ClassName definingClass = ClassName.get(classElement);
 
         // Import necessary classes from MidPoint/ConnId
@@ -84,12 +85,10 @@ public class ConnectorObjectBuilderGenerator {
                 .addStatement("return $L", BUILDER_NAME)
                 .endControlFlow();
 
-        connectorObjectBuilderMethod.addStatement("$L.setUid($L.$L).setName($L.$L)",
+        connectorObjectBuilderMethod.addStatement("$L.setUid($L).setName($L)",
                 BUILDER_NAME,
-                PARAM_CONNECTOR_BUILDER,
-                findUidField(classMeta),
-                PARAM_CONNECTOR_BUILDER,
-                findNameField(classMeta));
+                identifierValue(findUidField(classMeta), ClassName.get("org.identityconnectors.framework.common.objects", "Uid")),
+                identifierValue(findNameField(classMeta), ClassName.get("org.identityconnectors.framework.common.objects", "Name")));
 
         for (FieldMeta fieldMeta : classMeta.getFields()) {
             if (!fieldMeta.isSupported()) {
@@ -126,7 +125,7 @@ public class ConnectorObjectBuilderGenerator {
 
         TypeSpec generatedType = classBuilder.build();
         // Create a JavaFile with the package and TypeSpec
-        JavaFile javaFile = JavaFile.builder(classMeta.getPackageName(), generatedType)
+        JavaFile javaFile = JavaFile.builder(classMeta.getGeneratedPackageName(), generatedType)
                 .skipJavaLangImports(true)
                 .indent("    ") // 4 space indentation
                 .build();
@@ -135,20 +134,44 @@ public class ConnectorObjectBuilderGenerator {
         javaFile.writeTo(filer);
     }
 
-    private ExecutableElement findUidField(ClassMeta classMeta) {
-        return findIdentifierGetter(classMeta, FieldMeta::isUidField, "Uid");
+    private FieldMeta findUidField(ClassMeta classMeta) {
+        return findIdentifierField(classMeta, FieldMeta::isUidField, "Uid");
     }
 
-    private ExecutableElement findNameField(ClassMeta classMeta) {
-        return findIdentifierGetter(classMeta, FieldMeta::isNameField, "Name");
+    private FieldMeta findNameField(ClassMeta classMeta) {
+        return findIdentifierField(classMeta, FieldMeta::isNameField, "Name");
     }
 
-    private ExecutableElement findIdentifierGetter(ClassMeta classMeta, Predicate<FieldMeta> filter, String fieldName) {
-        return classMeta.getFields().stream()
+    private FieldMeta findIdentifierField(ClassMeta classMeta, Predicate<FieldMeta> filter, String fieldName) {
+        FieldMeta field = classMeta.getFields().stream()
                 .filter(filter)
                 .findFirst()
-                .orElseThrow(() -> new MissingIdentifierFieldException(fieldName))
-                .getGetter()
-                .orElseThrow(() -> new MissingGetterException("No getter found for field: " + fieldName));
+                .orElseThrow(() -> new MissingIdentifierFieldException(fieldName));
+        if (field.getGetter().isEmpty()) {
+            throw new MissingGetterException(field.getFieldElement(), field.getGetterName(),
+                    "Missing getter " + field.getGetterName() + " for " + fieldName + " field " + field.getName());
+        }
+        return field;
+    }
+
+    /**
+     * ConnId only accepts String (or Uid/Name) here, so other getter types are converted to String.
+     */
+    private CodeBlock identifierValue(FieldMeta field, ClassName connIdType) {
+        ExecutableElement getter = field.getGetter().orElseThrow();
+        CodeBlock call = CodeBlock.of("$L.$L()", PARAM_CONNECTOR_BUILDER, getter.getSimpleName());
+        if (field.getEnumMeta().isPresent()) {
+            // Same conversion as the enum attribute value in PoetUtil.addEnumAttributeBlock
+            return CodeBlock.of("$L == null ? null : $L.$L()", call, call, field.getEnumMeta().get().getToStringMethod());
+        }
+        TypeName type = TypeName.get(getter.getReturnType());
+        if (type.equals(ClassName.get(String.class)) || type.equals(connIdType)) {
+            return call;
+        }
+        if (type.isPrimitive()) {
+            return CodeBlock.of("$T.valueOf($L)", String.class, call);
+        }
+        // Objects.toString keeps null as null, String.valueOf would turn it into "null"
+        return CodeBlock.of("$T.toString($L, null)", Objects.class, call);
     }
 }
