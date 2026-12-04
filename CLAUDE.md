@@ -38,7 +38,7 @@ mvn -pl annotation-processor -am test -Dtest=BasicTest#test -Dsurefire.failIfNoS
 2. **Object class (`meta/ObjectClassMeta`)**: `__ACCOUNT__` / `__GROUP__` / `__ALL__` map to the ConnId `ObjectClass` constants. Any other string produces a custom `new ObjectClass("...")`.
 3. **Generate (`ConnectorObjectBuilderGenerator` + `PoetUtil`)**: builds the two `CodeBlock`s and writes the file. The generated parameter and local variable names are the constants `PARAM_CONNECTOR_BUILDER = "data"` and `BUILDER_NAME = "builder"`, which `PoetUtil` also references.
 
-Diagnostics go through `MessagingService` (a thin wrapper over `Messager` that formats with `String.format`). Use it with the offending `Element` so errors point at user source. The generator also `System.out.println`s the full generated source, so test output is noisy by design.
+Diagnostics go through `MessagingService` (a thin wrapper over `Messager` that formats with `String.format`). Use it with the offending `Element` so errors point at user source. The generator prints nothing itself; inspect generated code through `compilation.generatedSourceFile(...)` in tests.
 
 ## Tests
 

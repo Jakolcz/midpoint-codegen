@@ -37,7 +37,6 @@ import java.util.Set;
 @SupportedAnnotationTypes({
         "dev.kolacek.midpoint.codegen.annotation.ConnectorModel",
 })
-@SupportedSourceVersion(SourceVersion.RELEASE_17)
 public class MidPointModelProcessor extends AbstractProcessor {
 
     private Types typeUtils;
@@ -52,6 +51,11 @@ public class MidPointModelProcessor extends AbstractProcessor {
         this.elementUtils = processingEnv.getElementUtils();
         this.filer = processingEnv.getFiler();
         this.messagingService = new MessagingService(processingEnv.getMessager());
+    }
+
+    @Override
+    public SourceVersion getSupportedSourceVersion() {
+        return SourceVersion.latestSupported();
     }
 
     @Override

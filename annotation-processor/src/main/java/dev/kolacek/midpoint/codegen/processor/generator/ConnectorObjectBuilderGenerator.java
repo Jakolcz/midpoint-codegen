@@ -30,6 +30,7 @@ import javax.annotation.processing.Filer;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
+import javax.lang.model.type.TypeKind;
 import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
 import java.io.IOException;
@@ -59,8 +60,6 @@ public class ConnectorObjectBuilderGenerator {
         ConnectorModelPreprocessor preprocessor = new ConnectorModelPreprocessor(elementUtils, typeUtils, messagingService);
         ClassMeta classMeta = preprocessor.prepareClassMeta(classElement);
         ObjectClassMeta objectClassMeta = classMeta.getObjectClassMeta();
-
-        System.out.println("Generating class: " + classMeta.getClassName() + " in package: " + classMeta.getGeneratedPackageName());
 
         ClassName generatedClass = ClassName.get(classMeta.getGeneratedPackageName(), classMeta.getGeneratedClassName());
         ClassName definingClass = ClassName.get(classElement);
@@ -109,6 +108,8 @@ public class ConnectorObjectBuilderGenerator {
 
             if (fieldMeta.getEnumMeta().isPresent()) {
                 connectorObjectBuilderMethod.add(PoetUtil.addEnumAttributeBlock(fieldMeta, getter.get()));
+            } else if (fieldMeta.isMultivalued() && getter.get().getReturnType().getKind() == TypeKind.ARRAY) {
+                connectorObjectBuilderMethod.add(PoetUtil.addArrayAttributeBlock(fieldMeta, getter.get()));
             } else {
                 connectorObjectBuilderMethod.add(PoetUtil.addAttributeBlock(fieldMeta, getter.get()));
             }
@@ -130,7 +131,6 @@ public class ConnectorObjectBuilderGenerator {
                 .indent("    ") // 4 space indentation
                 .build();
 
-        System.out.println("Output class: " + javaFile);
         javaFile.writeTo(filer);
     }
 

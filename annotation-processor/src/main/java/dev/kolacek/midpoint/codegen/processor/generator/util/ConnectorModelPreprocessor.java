@@ -151,6 +151,9 @@ public class ConnectorModelPreprocessor {
         if (fieldTypeKind.isPrimitive()) {
             // primitive needs special handling
             typeName = TypeName.get(fieldType);
+        } else if (fieldTypeKind == TypeKind.ARRAY && ((ArrayType) fieldType).getComponentType().getKind() == TypeKind.BYTE) {
+            // ConnId treats byte[] as a single binary value
+            typeName = TypeName.get(fieldType);
         } else if (fieldTypeKind == TypeKind.ARRAY) {
             // get the original type
             TypeMirror componentType = ((ArrayType) fieldType).getComponentType();
@@ -245,7 +248,9 @@ public class ConnectorModelPreprocessor {
         }
 
         for (FieldMeta fieldMeta : fieldMetas) {
-            if ((fieldMeta.isUidField() || fieldMeta.isNameField()) && fieldMeta.isMultivalued()) {
+            // byte[] is single-valued, but still can't be turned into a String uid or name
+            boolean array = fieldMeta.getFieldElement().asType().getKind() == TypeKind.ARRAY;
+            if ((fieldMeta.isUidField() || fieldMeta.isNameField()) && (fieldMeta.isMultivalued() || array)) {
                 messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must hold a single value, not an array or collection");
             }
         }
