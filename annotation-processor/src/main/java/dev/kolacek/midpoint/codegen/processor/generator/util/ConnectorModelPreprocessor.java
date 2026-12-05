@@ -46,6 +46,7 @@ import java.time.ZonedDateTime;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -143,7 +144,12 @@ public class ConnectorModelPreprocessor {
 
 
     private void handleTypeInfo(FieldMeta fieldMeta, VariableElement fieldElement, ReportingPolicy unsupportedTypePolicy) {
-        TypeMirror fieldType = fieldElement.asType();
+        TypeMirror fieldType = unwrapOptional(fieldElement.asType());
+        TypeMirror getterType = fieldMeta.getGetter().map(ExecutableElement::getReturnType).orElse(null);
+        if (getterType != null && isOptional(unwrapOptional(getterType))) {
+            // The generator unwraps an Optional getter too, so one it can't unwrap makes the field unsupported
+            fieldType = getterType;
+        }
         TypeKind fieldTypeKind = fieldType.getKind();
         TypeName typeName;
         boolean multivalued = false;
@@ -200,6 +206,24 @@ public class ConnectorModelPreprocessor {
         fieldMeta.setMultivalued(multivalued);
         fieldMeta.setSupported(isSupported);
         fieldMeta.setFieldType(typeName);
+    }
+
+    public static boolean isOptional(TypeMirror type) {
+        return type instanceof DeclaredType declaredType
+                && ((TypeElement) declaredType.asElement()).getQualifiedName().contentEquals(Optional.class.getCanonicalName());
+    }
+
+    /**
+     * Unwraps {@code Optional<T>} to {@code T} when T is a single value of a class or enum type. Any other type, an
+     * {@code Optional} of an array, collection, Optional or type variable included, is returned as it is.
+     */
+    private TypeMirror unwrapOptional(TypeMirror type) {
+        if (!isOptional(type) || ((DeclaredType) type).getTypeArguments().isEmpty()) {
+            return type;
+        }
+        TypeMirror valueType = ((DeclaredType) type).getTypeArguments().get(0);
+        boolean singleValue = valueType.getKind() == TypeKind.DECLARED && !holdsManyValues(valueType) && !isOptional(valueType);
+        return singleValue ? valueType : type;
     }
 
     private boolean isSupported(TypeName typeName) {
@@ -259,6 +283,12 @@ public class ConnectorModelPreprocessor {
                     || fieldMeta.getGetter().map(getter -> holdsManyValues(getter.getReturnType())).orElse(false);
             if ((fieldMeta.isUidField() || fieldMeta.isNameField()) && manyValues) {
                 messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must hold a single value, not an array or collection");
+            }
+            boolean optional = isOptional(fieldMeta.getFieldElement().asType())
+                    || fieldMeta.getGetter().map(getter -> isOptional(getter.getReturnType())).orElse(false);
+            if ((fieldMeta.isUidField() || fieldMeta.isNameField()) && optional) {
+                // ConnId needs a uid and a name on every object, so an empty value could only fail at runtime
+                messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must not be Optional, every connector object needs a uid and a name");
             }
         }
     }

@@ -103,7 +103,9 @@ public class ConnectorObjectBuilderGenerator {
                     fieldMeta.getFieldType(),
                     fieldMeta.isMultivalued());
 
-            if (fieldMeta.getEnumMeta().isPresent()) {
+            if (ConnectorModelPreprocessor.isOptional(getter.get().getReturnType())) {
+                connectorObjectBuilderMethod.add(PoetUtil.addOptionalAttributeBlock(fieldMeta, getter.get()));
+            } else if (fieldMeta.getEnumMeta().isPresent()) {
                 connectorObjectBuilderMethod.add(PoetUtil.addEnumAttributeBlock(fieldMeta, getter.get()));
             } else if (fieldMeta.isMultivalued() && getter.get().getReturnType().getKind() == TypeKind.ARRAY) {
                 connectorObjectBuilderMethod.add(PoetUtil.addArrayAttributeBlock(fieldMeta, getter.get()));
