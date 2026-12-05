@@ -399,6 +399,12 @@ public class ProcessorFixesTest {
         CompilationSubject.assertThat(compilation).hadErrorCount(2);
         CompilationSubject.assertThat(compilation).hadErrorContaining("Unsupported type 'java.util.List'");
         CompilationSubject.assertThat(compilation).hadErrorContaining("Unsupported type 'java.lang.Enum'");
+        // The message lists only what ConnId accepts
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Supported types are [boolean, byte, byte[], char, double, float, int, "
+                + "java.lang.Boolean, java.lang.Byte, java.lang.Character, java.lang.Double, java.lang.Float, java.lang.Integer, "
+                + "java.lang.Long, java.lang.String, java.math.BigDecimal, java.math.BigInteger, java.time.ZonedDateTime, long, "
+                + "org.identityconnectors.common.security.GuardedByteArray, org.identityconnectors.common.security.GuardedString], "
+                + "single enums (as String), and arrays (except char[]) or collections of the listed types");
     }
 
     @Test

@@ -57,6 +57,7 @@ import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 public class ConnectorModelPreprocessor {
@@ -69,7 +70,8 @@ public class ConnectorModelPreprocessor {
             Boolean.class, byte.class, Byte.class, byte[].class, BigDecimal.class, BigInteger.class, GuardedByteArray.class,
             GuardedString.class, /*Map.class,*/ ZonedDateTime.class);
 
-    private static final Set<String> SUPPORTED_BASIC_CLASSES_FQN = SUPPORTED_BASIC_CLASSES.stream().map(Class::getCanonicalName).collect(Collectors.toSet());
+    // Sorted, so the unsupported-type message lists them in a stable order
+    private static final Set<String> SUPPORTED_BASIC_CLASSES_FQN = SUPPORTED_BASIC_CLASSES.stream().map(Class::getCanonicalName).collect(Collectors.toCollection(TreeSet::new));
 
     private static final Set<String> PRIMITIVE_OPTIONAL_CLASSES_FQN = Set.of(OptionalInt.class.getCanonicalName(),
             OptionalLong.class.getCanonicalName(), OptionalDouble.class.getCanonicalName());
@@ -274,10 +276,12 @@ public class ConnectorModelPreprocessor {
             return;
         }
 
+        String message = "Unsupported type '%s' for connector attribute. Supported types are %s, single enums (as String), "
+                + "and arrays (except char[]) or collections of the listed types";
         if (reportingPolicy == ReportingPolicy.ERROR) {
-            messagingService.error(element, "Unsupported type '%s' for connector attribute. Supported types are %s, and arrays, Lists and Sets of them", typeName, SUPPORTED_BASIC_CLASSES_FQN);
+            messagingService.error(element, message, typeName, SUPPORTED_BASIC_CLASSES_FQN);
         } else if (reportingPolicy == ReportingPolicy.WARNING) {
-            messagingService.warn(element, "Unsupported type '%s' for connector attribute. Supported types are %s, and arrays, Lists and Sets of them", typeName, SUPPORTED_BASIC_CLASSES_FQN);
+            messagingService.warn(element, message, typeName, SUPPORTED_BASIC_CLASSES_FQN);
         }
     }
 
