@@ -59,10 +59,17 @@ public class AllTypesClass {
     // Left null: creating guarded values needs connector-framework-internal, which isn't on the test classpath
     private GuardedByteArray guardedByteArray;
     private GuardedString guardedString;
+    // A null array, which gives an attribute with no values
+    private GuardedString[] guardedStrings;
     private ZonedDateTime zonedDateTime = ZonedDateTime.of(2025, 1, 2, 3, 4, 5, 0, ZoneOffset.UTC);
     private Kind kind = Kind.SECOND;
     private String[] stringArray = {"a", "b"};
     private int[] intArray = {1, 2};
+    private boolean[] booleanArray = {true, false};
+    private Byte[] boxedByteArray = {7, 8};
+    private byte[][] byteArrays = {{1}, {2, 3}};
+    // The getter returns Integer[], so the generated loop must not unbox into int
+    private int[] codes = {5};
     private List<String> stringList = List.of("x", "y");
     private Set<Long> longSet = Set.of(7L);
 
@@ -160,6 +167,26 @@ public class AllTypesClass {
 
     public int[] getIntArray() {
         return intArray;
+    }
+
+    public GuardedString[] getGuardedStrings() {
+        return guardedStrings;
+    }
+
+    public boolean[] getBooleanArray() {
+        return booleanArray;
+    }
+
+    public Byte[] getBoxedByteArray() {
+        return boxedByteArray;
+    }
+
+    public byte[][] getByteArrays() {
+        return byteArrays;
+    }
+
+    public Integer[] getCodes() {
+        return new Integer[]{codes[0], null};
     }
 
     public List<String> getStringList() {

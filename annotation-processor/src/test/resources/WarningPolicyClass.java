@@ -24,13 +24,15 @@ import dev.kolacek.midpoint.codegen.config.ReportingPolicy;
 import java.util.Date;
 
 @ConnectorModel(unsupportedTypePolicy = ReportingPolicy.WARNING, missingGetterPolicy = ReportingPolicy.WARNING)
-public class WarningPolicyClass {
+public class WarningPolicyClass<T> {
 
     @UidField
     @NameField
     private String id;
     private Date created;
     private String description;
+    private char[] nickname;
+    private T payload;
 
     public String getId() {
         return id;
@@ -38,5 +40,13 @@ public class WarningPolicyClass {
 
     public Date getCreated() {
         return created;
+    }
+
+    public char[] getNickname() {
+        return nickname;
+    }
+
+    public T getPayload() {
+        return payload;
     }
 }

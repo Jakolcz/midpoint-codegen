@@ -30,7 +30,9 @@ import javax.tools.StandardLocation;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 public class ProcessorFixesTest {
 
@@ -126,24 +128,33 @@ public class ProcessorFixesTest {
                 .contentsAsUtf8String();
         // Unsupported field is skipped entirely
         generated.doesNotContain("\"created\"");
-        // Field without getter stays in the schema but gets no value
-        generated.contains("setName(\"description\")");
-        generated.doesNotContain("addAttribute(\"description\"");
+        // Field without getter is skipped too, it would never get a value
+        generated.doesNotContain("\"description\"");
     }
 
     @Test
     public void warningPolicies() {
         Compilation compilation = compileAndRecompile("WarningPolicyClass.java");
 
-        CompilationSubject.assertThat(compilation).hadWarningCount(2);
+        CompilationSubject.assertThat(compilation).hadWarningCount(4);
         CompilationSubject.assertThat(compilation).hadWarningContaining("Unsupported type 'java.util.Date'");
+        CompilationSubject.assertThat(compilation).hadWarningContaining("Unsupported type 'char[]'");
+        CompilationSubject.assertThat(compilation).hadWarningContaining("Unsupported type 'T'");
         CompilationSubject.assertThat(compilation).hadWarningContaining("Expected getter name: 'getDescription'");
         StringSubject generated = CompilationSubject.assertThat(compilation)
                 .generatedSourceFile("dev.kolacek.generator.test.WarningPolicyClassBuilders")
                 .contentsAsUtf8String();
         generated.doesNotContain("\"created\"");
-        generated.contains("setName(\"description\")");
-        generated.doesNotContain("addAttribute(\"description\"");
+        generated.doesNotContain("\"nickname\"");
+        generated.doesNotContain("\"payload\"");
+        generated.doesNotContain("\"description\"");
+    }
+
+    @Test
+    public void uidGetterReturningArray() {
+        Compilation compilation = compileFailing("ArrayUidGetterClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("must hold a single value");
     }
 
     @Test
@@ -186,9 +197,14 @@ public class ProcessorFixesTest {
         Assertions.assertEquals(ObjectClass.ACCOUNT, object.getObjectClass());
         Assertions.assertEquals("id-1", object.getUid().getUidValue());
         Assertions.assertEquals("id-1", object.getName().getNameValue());
-        // Every attribute in the schema got a value
+        // Every attribute in the schema got a non-null value, except the guarded ones the fixture leaves null
         for (AttributeInfo attributeInfo : info.getAttributeInfo()) {
-            Assertions.assertNotNull(object.getAttributeByName(attributeInfo.getName()), attributeInfo.getName());
+            String name = attributeInfo.getName();
+            Attribute attribute = object.getAttributeByName(name);
+            Assertions.assertNotNull(attribute, name);
+            if (!name.startsWith("guarded")) {
+                Assertions.assertTrue(attribute.getValue() != null && attribute.getValue().stream().anyMatch(Objects::nonNull), name);
+            }
         }
         Assertions.assertEquals(List.of(3), object.getAttributeByName("primitiveInt").getValue());
         Assertions.assertEquals(List.of("SECOND"), object.getAttributeByName("kind").getValue());
@@ -199,6 +215,19 @@ public class ProcessorFixesTest {
         // Primitive arrays other than byte[] are multivalued, with boxed values
         assertAttributeInfo(info, "intArray", int.class, true);
         Assertions.assertEquals(List.of(1, 2), object.getAttributeByName("intArray").getValue());
+        Assertions.assertEquals(List.of(true, false), object.getAttributeByName("booleanArray").getValue());
+        Assertions.assertEquals(List.of((byte) 7, (byte) 8), object.getAttributeByName("boxedByteArray").getValue());
+        // A getter whose element type differs from the field's keeps its null elements
+        Assertions.assertEquals(Arrays.asList(5, null), object.getAttributeByName("codes").getValue());
+        // A null array gives an attribute with no values
+        Assertions.assertEquals(List.of(), object.getAttributeByName("guardedStrings").getValue());
+
+        // byte[][] is a multivalued binary attribute
+        assertAttributeInfo(info, "byteArrays", byte[].class, true);
+        List<Object> byteArrays = object.getAttributeByName("byteArrays").getValue();
+        Assertions.assertEquals(2, byteArrays.size());
+        Assertions.assertArrayEquals(new byte[]{1}, (byte[]) byteArrays.get(0));
+        Assertions.assertArrayEquals(new byte[]{2, 3}, (byte[]) byteArrays.get(1));
 
         // byte[] is a single binary value
         assertAttributeInfo(info, "bytes", byte[].class, false);

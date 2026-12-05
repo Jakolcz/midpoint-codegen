@@ -90,8 +90,10 @@ public class ConnectorObjectBuilderGenerator {
                 identifierValue(findNameField(classMeta), ClassName.get("org.identityconnectors.framework.common.objects", "Name")));
 
         for (FieldMeta fieldMeta : classMeta.getFields()) {
-            if (!fieldMeta.isSupported()) {
-                // Skip unsupported fields, error handling based on unsupportedTypePolicy is done in the preprocessor
+            Optional<ExecutableElement> getter = fieldMeta.getGetter();
+            if (!fieldMeta.isSupported() || getter.isEmpty()) {
+                // Skip unsupported fields and fields without a getter, which would never get a value.
+                // Error handling based on unsupportedTypePolicy and missingGetterPolicy is done in the preprocessor.
                 continue;
             }
             objectClassInfoBuilderMethod.addStatement("builder.addAttributeInfo(new $T().setName($S).setRequired($L).setType($T.class).setMultiValued($L).build())",
@@ -100,11 +102,6 @@ public class ConnectorObjectBuilderGenerator {
                     fieldMeta.isRequired(),
                     fieldMeta.getFieldType(),
                     fieldMeta.isMultivalued());
-
-            Optional<ExecutableElement> getter = fieldMeta.getGetter();
-            if (getter.isEmpty()) {
-                continue;
-            }
 
             if (fieldMeta.getEnumMeta().isPresent()) {
                 connectorObjectBuilderMethod.add(PoetUtil.addEnumAttributeBlock(fieldMeta, getter.get()));
