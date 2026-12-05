@@ -46,6 +46,10 @@ import java.time.ZonedDateTime;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -65,6 +69,8 @@ public class ConnectorModelPreprocessor {
     private static final Set<String> SUPPORTED_COLLECTION_CLASSES_FQN = SUPPORTED_COLLECTION_CLASSES.stream().map(Class::getCanonicalName).collect(Collectors.toSet());
 
     private static final Set<String> SUPPORTED_ALL_CLASSES_FQN = Stream.concat(SUPPORTED_BASIC_CLASSES_FQN.stream(), SUPPORTED_COLLECTION_CLASSES_FQN.stream()).collect(Collectors.toSet());
+    private static final Set<String> PRIMITIVE_OPTIONAL_CLASSES_FQN = Set.of(OptionalInt.class.getCanonicalName(),
+            OptionalLong.class.getCanonicalName(), OptionalDouble.class.getCanonicalName());
 
     private static final Map<String, ObjectClassMeta> OBJECT_CLASS_MAP = Map.of(
             ObjectClass.ACCOUNT_NAME, ObjectClassMeta.ACCOUNT,
@@ -143,7 +149,15 @@ public class ConnectorModelPreprocessor {
 
 
     private void handleTypeInfo(FieldMeta fieldMeta, VariableElement fieldElement, ReportingPolicy unsupportedTypePolicy) {
-        TypeMirror fieldType = fieldElement.asType();
+        TypeMirror fieldType = unwrapOptional(fieldElement.asType());
+        Element typeSource = fieldElement;
+        ExecutableElement getter = fieldMeta.getGetter().orElse(null);
+        if (getter != null && isAnyOptional(getter.getReturnType())) {
+            // The generator adds the value of an Optional getter, so its type decides. An OptionalInt/Long/Double, or
+            // an Optional the generator can't unwrap, makes the field unsupported, and is reported on the getter.
+            fieldType = unwrapOptional(getter.getReturnType());
+            typeSource = getter;
+        }
         TypeKind fieldTypeKind = fieldType.getKind();
         TypeName typeName;
         boolean multivalued = false;
@@ -194,7 +208,7 @@ public class ConnectorModelPreprocessor {
 
         boolean isSupported = isSupported(typeName);
         if (!isSupported) {
-            reportUnsupported(typeName, fieldElement, unsupportedTypePolicy);
+            reportUnsupported(typeName, typeSource, unsupportedTypePolicy);
         }
 
         fieldMeta.setMultivalued(multivalued);
@@ -202,12 +216,39 @@ public class ConnectorModelPreprocessor {
         fieldMeta.setFieldType(typeName);
     }
 
+    public static boolean isOptional(TypeMirror type) {
+        return type instanceof DeclaredType declaredType
+                && ((TypeElement) declaredType.asElement()).getQualifiedName().contentEquals(Optional.class.getCanonicalName());
+    }
+
+    /**
+     * {@link #isOptional}, or one of {@code OptionalInt}, {@code OptionalLong} and {@code OptionalDouble}, which aren't unwrapped.
+     */
+    private static boolean isAnyOptional(TypeMirror type) {
+        return isOptional(type) || type instanceof DeclaredType declaredType
+                && PRIMITIVE_OPTIONAL_CLASSES_FQN.contains(((TypeElement) declaredType.asElement()).getQualifiedName().toString());
+    }
+
+    /**
+     * Unwraps {@code Optional<T>} to {@code T} when T is a single value of a class or enum type, or {@code byte[]}. Any
+     * other type, an {@code Optional} of another array, collection, Optional or type variable included, is returned as it is.
+     */
+    private TypeMirror unwrapOptional(TypeMirror type) {
+        if (!isOptional(type) || ((DeclaredType) type).getTypeArguments().isEmpty()) {
+            return type;
+        }
+        TypeMirror valueType = ((DeclaredType) type).getTypeArguments().get(0);
+        boolean byteArray = valueType.getKind() == TypeKind.ARRAY && ((ArrayType) valueType).getComponentType().getKind() == TypeKind.BYTE;
+        boolean singleValue = byteArray || valueType.getKind() == TypeKind.DECLARED && !holdsManyValues(valueType) && !isOptional(valueType);
+        return singleValue ? valueType : type;
+    }
+
     private boolean isSupported(TypeName typeName) {
         String className = typeName.toString();
         return SUPPORTED_ALL_CLASSES_FQN.contains(className);
     }
 
-    private void reportUnsupported(TypeName typeName, VariableElement element, ReportingPolicy reportingPolicy) {
+    private void reportUnsupported(TypeName typeName, Element element, ReportingPolicy reportingPolicy) {
         if (ReportingPolicy.IGNORE == reportingPolicy) {
             // No action needed
             return;
@@ -260,6 +301,12 @@ public class ConnectorModelPreprocessor {
             if ((fieldMeta.isUidField() || fieldMeta.isNameField()) && manyValues) {
                 messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must hold a single value, not an array or collection");
             }
+            boolean optional = isAnyOptional(fieldMeta.getFieldElement().asType())
+                    || fieldMeta.getGetter().map(getter -> isAnyOptional(getter.getReturnType())).orElse(false);
+            if ((fieldMeta.isUidField() || fieldMeta.isNameField()) && optional) {
+                // ConnId needs a uid and a name on every object, so an empty value could only fail at runtime
+                messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must not be Optional, every connector object needs a uid and a name");
+            }
         }
     }
 
@@ -285,6 +332,15 @@ public class ConnectorModelPreprocessor {
             ExecutableElement getter = fieldMeta.getGetter().orElse(null);
             if (getter != null && !isAccessible(getter, samePackage)) {
                 throw new InaccessibleElementException(getter, String.format("Getter %s must be public to be used by generated class %s", getter.getSimpleName(), generatedClass));
+            }
+            if (getter == null || fieldMeta.getEnumMeta().isEmpty()) {
+                continue;
+            }
+            // The generated code calls the enum's toString method, and names the enum in the type of an Optional
+            for (Element type = typeUtils.asElement(unwrapOptional(getter.getReturnType())); type instanceof TypeElement; type = type.getEnclosingElement()) {
+                if (!isAccessible(type, samePackage)) {
+                    throw new InaccessibleElementException(fieldMeta.getFieldElement(), String.format("%s must be public, generated class %s uses it for the enum of field %s", type.getSimpleName(), generatedClass, fieldMeta.getFieldElement().getSimpleName()));
+                }
             }
         }
     }

@@ -57,6 +57,23 @@ public final class PoetUtil {
     }
 
     /**
+     * The getter is called once, and the attribute is added only when its Optional is non-null and present. An enum
+     * value is converted like in {@link #addEnumAttributeBlock}.
+     */
+    public static CodeBlock addOptionalAttributeBlock(FieldMeta fieldMeta, ExecutableElement getter) {
+        String optional = fieldMeta.getFieldElement().getSimpleName() + "Optional";
+        CodeBlock value = fieldMeta.getEnumMeta()
+                .map(enumMeta -> CodeBlock.of("$L.get().$L()", optional, enumMeta.getToStringMethod()))
+                .orElse(CodeBlock.of("$L.get()", optional));
+        return CodeBlock.builder()
+                .addStatement("$T $L = $L.$L()", getter.getReturnType(), optional, ConnectorObjectBuilderGenerator.PARAM_CONNECTOR_BUILDER, getter.getSimpleName())
+                .beginControlFlow("if ($L != null && $L.isPresent())", optional, optional)
+                .addStatement("$L.addAttribute($S, $L)", ConnectorObjectBuilderGenerator.BUILDER_NAME, fieldMeta.getName(), value)
+                .endControlFlow()
+                .build();
+    }
+
+    /**
      * Passing an array to {@code addAttribute(String, Object...)} breaks for primitive arrays (one value of type int[])
      * and makes javac warn for object arrays, so the elements are copied into a list, which also boxes them.
      */

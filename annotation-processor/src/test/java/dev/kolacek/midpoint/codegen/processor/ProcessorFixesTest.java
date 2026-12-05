@@ -130,6 +130,7 @@ public class ProcessorFixesTest {
         generated.doesNotContain("\"created\"");
         // Field without getter is skipped too, it would never get a value
         generated.doesNotContain("\"description\"");
+        generated.doesNotContain("\"alias\"");
     }
 
     @Test
@@ -173,20 +174,7 @@ public class ProcessorFixesTest {
 
     @Test
     public void generatedBuildersAtRuntime() throws Exception {
-        Compilation compilation = compileAndRecompile("AllTypesClass.java");
-        ClassLoader loader = new ClassLoader(getClass().getClassLoader()) {
-            @Override
-            protected Class<?> findClass(String name) throws ClassNotFoundException {
-                JavaFileObject file = compilation.generatedFile(StandardLocation.CLASS_OUTPUT, name.replace('.', '/') + ".class")
-                        .orElseThrow(() -> new ClassNotFoundException(name));
-                try (InputStream in = file.openInputStream()) {
-                    byte[] bytes = in.readAllBytes();
-                    return defineClass(name, bytes, 0, bytes.length);
-                } catch (IOException e) {
-                    throw new ClassNotFoundException(name, e);
-                }
-            }
-        };
+        ClassLoader loader = classLoader(compileAndRecompile("AllTypesClass.java"));
         Class<?> model = loader.loadClass("dev.kolacek.generator.test.AllTypesClass");
         Class<?> builders = loader.loadClass("dev.kolacek.generator.test.AllTypesClassBuilders");
 
@@ -236,13 +224,137 @@ public class ProcessorFixesTest {
         Assertions.assertArrayEquals(new byte[]{1, 2, 3}, (byte[]) bytes.get(0));
     }
 
+    @Test
+    public void optionalValues() {
+        Compilation compilation = compileAndRecompile("OptionalClass.java");
+
+        CompilationSubject.assertThat(compilation).hadWarningCount(0);
+        CompilationSubject.assertThat(compilation)
+                .generatedSourceFile("dev.kolacek.generator.test.OptionalClassBuilders")
+                .contentsAsUtf8String()
+                .contains("Optional<String> emailOptional = data.getEmail();\n"
+                        + "        if (emailOptional != null && emailOptional.isPresent()) {\n"
+                        + "            builder.addAttribute(\"email\", emailOptional.get());");
+    }
+
+    @Test
+    public void optionalValuesAtRuntime() throws Exception {
+        ClassLoader loader = classLoader(compileAndRecompile("OptionalClass.java"));
+        Class<?> model = loader.loadClass("dev.kolacek.generator.test.OptionalClass");
+        Class<?> builders = loader.loadClass("dev.kolacek.generator.test.OptionalClassBuilders");
+
+        ObjectClassInfo info = ((ObjectClassInfoBuilder) builders.getMethod("objectClassInfoBuilder").invoke(null)).build();
+        assertAttributeInfo(info, "nickname", String.class, false);
+        Assertions.assertTrue(attributeInfo(info, "nickname").isRequired());
+        assertAttributeInfo(info, "age", Integer.class, false);
+        assertAttributeInfo(info, "kind", String.class, false);
+        assertAttributeInfo(info, "email", String.class, false);
+        assertAttributeInfo(info, "plainKind", String.class, false);
+        assertAttributeInfo(info, "title", String.class, false);
+        assertAttributeInfo(info, "status", String.class, false);
+        assertAttributeInfo(info, "level", String.class, false);
+        assertAttributeInfo(info, "photo", byte[].class, false);
+
+        ConnectorObject populated = ((ConnectorObjectBuilder) builders.getMethod("connectorObjectBuilder", model)
+                .invoke(null, model.getConstructor().newInstance())).build();
+        Assertions.assertEquals(List.of("nick"), populated.getAttributeByName("nickname").getValue());
+        Assertions.assertEquals(List.of(42), populated.getAttributeByName("age").getValue());
+        Assertions.assertEquals(List.of("first"), populated.getAttributeByName("kind").getValue());
+        Assertions.assertEquals(List.of("a@b.c"), populated.getAttributeByName("email").getValue());
+        Assertions.assertEquals(List.of("second"), populated.getAttributeByName("plainKind").getValue());
+        Assertions.assertEquals(List.of("t"), populated.getAttributeByName("title").getValue());
+        Assertions.assertEquals(List.of("first"), populated.getAttributeByName("status").getValue());
+        Assertions.assertEquals(List.of("second"), populated.getAttributeByName("level").getValue());
+        Assertions.assertArrayEquals(new byte[]{1, 2}, (byte[]) populated.getAttributeByName("photo").getValue().get(0));
+
+        // Empty and null Optionals give no attribute at all
+        ConnectorObject empty = ((ConnectorObjectBuilder) builders.getMethod("connectorObjectBuilder", model)
+                .invoke(null, model.getMethod("empty").invoke(null))).build();
+        for (String name : List.of("nickname", "age", "kind", "email", "plainKind", "status", "level", "photo")) {
+            Assertions.assertNull(empty.getAttributeByName(name), name);
+        }
+    }
+
+    @Test
+    public void unsupportedOptionalsWithErrorPolicy() {
+        Compilation compilation = Compiler.javac()
+                .withProcessors(new MidPointModelProcessor())
+                .compile(JavaFileObjects.forResource("OptionalUnsupportedClass.java"));
+
+        CompilationSubject.assertThat(compilation).failed();
+        CompilationSubject.assertThat(compilation).hadErrorCount(4);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Unsupported type 'java.util.Optional<java.util.List<java.lang.String>>'");
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Unsupported type 'java.util.Optional<java.util.Optional<java.lang.String>>'");
+        // The getter's type is reported on the getter, not on the String[] field
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Unsupported type 'java.util.Optional<java.lang.String[]>'")
+                .inFile(JavaFileObjects.forResource("OptionalUnsupportedClass.java"))
+                .onLine(53);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Unsupported type 'java.util.OptionalInt'")
+                .inFile(JavaFileObjects.forResource("OptionalUnsupportedClass.java"))
+                .onLine(57);
+    }
+
+    @Test
+    public void optionalUidField() {
+        Compilation compilation = compileFailing("OptionalUidClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("must not be Optional");
+    }
+
+    @Test
+    public void optionalIdentifierFields() {
+        Compilation compilation = Compiler.javac()
+                .withProcessors(new MidPointModelProcessor())
+                .compile(JavaFileObjects.forResource("OptionalIdentifierClass.java"));
+
+        // An OptionalInt uid getter and an Optional name field
+        CompilationSubject.assertThat(compilation).failed();
+        CompilationSubject.assertThat(compilation).hadErrorCount(2);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("must not be Optional")
+                .inFile(JavaFileObjects.forResource("OptionalIdentifierClass.java"))
+                .onLine(30);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("must not be Optional")
+                .inFile(JavaFileObjects.forResource("OptionalIdentifierClass.java"))
+                .onLine(32);
+    }
+
+    @Test
+    public void privateEnumInOptional() {
+        Compilation compilation = compileFailing("PrivateEnumClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Kind must be public");
+    }
+
     private static void assertAttributeInfo(ObjectClassInfo info, String name, Class<?> type, boolean multivalued) {
-        AttributeInfo attributeInfo = info.getAttributeInfo().stream()
+        AttributeInfo attributeInfo = attributeInfo(info, name);
+        Assertions.assertEquals(type, attributeInfo.getType(), name);
+        Assertions.assertEquals(multivalued, attributeInfo.isMultiValued(), name);
+    }
+
+    private static AttributeInfo attributeInfo(ObjectClassInfo info, String name) {
+        return info.getAttributeInfo().stream()
                 .filter(a -> a.getName().equals(name))
                 .findFirst()
                 .orElseThrow();
-        Assertions.assertEquals(type, attributeInfo.getType(), name);
-        Assertions.assertEquals(multivalued, attributeInfo.isMultiValued(), name);
+    }
+
+    /**
+     * Loads the classes the compilation wrote, so the generated builders can be called.
+     */
+    private ClassLoader classLoader(Compilation compilation) {
+        return new ClassLoader(getClass().getClassLoader()) {
+            @Override
+            protected Class<?> findClass(String name) throws ClassNotFoundException {
+                JavaFileObject file = compilation.generatedFile(StandardLocation.CLASS_OUTPUT, name.replace('.', '/') + ".class")
+                        .orElseThrow(() -> new ClassNotFoundException(name));
+                try (InputStream in = file.openInputStream()) {
+                    byte[] bytes = in.readAllBytes();
+                    return defineClass(name, bytes, 0, bytes.length);
+                } catch (IOException e) {
+                    throw new ClassNotFoundException(name, e);
+                }
+            }
+        };
     }
 
     private static Compilation compileAndRecompile(String resource) {
