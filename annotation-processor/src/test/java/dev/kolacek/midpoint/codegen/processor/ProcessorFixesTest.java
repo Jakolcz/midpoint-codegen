@@ -459,6 +459,32 @@ public class ProcessorFixesTest {
         }
     }
 
+    @Test
+    public void uidGetterReturningConnIdUid() {
+        Compilation compilation = compileFailing("UidTypeClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("must return the value, not a ConnId Uid or Name");
+    }
+
+    @Test
+    public void uuidIdentifier() throws Exception {
+        Compilation compilation = compileAndRecompile("UuidIdentifierClass.java");
+        CompilationSubject.assertThat(compilation).hadWarningCount(0);
+        ClassLoader loader = classLoader(compilation);
+        Class<?> model = loader.loadClass("dev.kolacek.generator.test.UuidIdentifierClass");
+        Class<?> builders = loader.loadClass("dev.kolacek.generator.test.UuidIdentifierClassBuilders");
+
+        ObjectClassInfo info = ((ObjectClassInfoBuilder) builders.getMethod("objectClassInfoBuilder").invoke(null)).build();
+        ConnectorObject object = ((ConnectorObjectBuilder) builders.getMethod("connectorObjectBuilder", model)
+                .invoke(null, model.getConstructor().newInstance())).build();
+
+        Assertions.assertEquals("00000000-0000-0000-0000-000000000001", object.getUid().getUidValue());
+        Assertions.assertEquals("00000000-0000-0000-0000-000000000001", object.getName().getNameValue());
+        // Only the uid and name, not a regular "id" attribute of an unsupported type
+        Assertions.assertNull(object.getAttributeByName("id"));
+        Assertions.assertTrue(info.getAttributeInfo().stream().noneMatch(attributeInfo -> attributeInfo.getName().equals("id")));
+    }
+
     private static void assertAttributeInfo(ObjectClassInfo info, String name, Class<?> type, boolean multivalued) {
         AttributeInfo attributeInfo = attributeInfo(info, name);
         Assertions.assertEquals(type, attributeInfo.getType(), name);

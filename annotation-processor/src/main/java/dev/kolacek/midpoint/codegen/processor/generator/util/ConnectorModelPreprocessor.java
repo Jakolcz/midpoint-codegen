@@ -168,9 +168,9 @@ public class ConnectorModelPreprocessor {
             fieldMeta.setGetter(getterElement);
         }
 
-        handleTypeInfo(fieldMeta, fieldElement, annotation.unsupportedTypePolicy());
         fieldMeta.setUidField(fieldElement.getAnnotation(UidField.class) != null);
         fieldMeta.setNameField(fieldElement.getAnnotation(NameField.class) != null);
+        handleTypeInfo(fieldMeta, fieldElement, annotation.unsupportedTypePolicy());
 
         return fieldMeta;
     }
@@ -228,7 +228,9 @@ public class ConnectorModelPreprocessor {
         }
 
         boolean isSupported = isSupported(typeName);
-        if (!isSupported) {
+        // A @UidField or @NameField of another type, such as UUID, still is the uid or name through its String form,
+        // it is only left out as a regular attribute
+        if (!isSupported && !fieldMeta.isUidField() && !fieldMeta.isNameField()) {
             reportUnsupported(typeName, typeSource, unsupportedTypePolicy);
         }
 
@@ -325,6 +327,10 @@ public class ConnectorModelPreprocessor {
             // Arrays (byte[] included) and collections can't be turned into a String uid or name
             if (holdsManyValues(type)) {
                 messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must hold a single value, not an array or collection");
+            }
+            if (typeUtils.isSameType(type, erasureOf(Uid.class)) || typeUtils.isSameType(type, erasureOf(Name.class))) {
+                // The generator passes the String value to setUid/setName; a Uid or Name would be printed by toString
+                messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must return the value, not a ConnId Uid or Name, for example its String value");
             }
             if (isAnyOptional(type)) {
                 // ConnId needs a uid and a name on every object, so an empty value could only fail at runtime

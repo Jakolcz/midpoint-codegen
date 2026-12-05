@@ -86,8 +86,8 @@ public class ConnectorObjectBuilderGenerator {
 
         connectorObjectBuilderMethod.addStatement("$L.setUid($L).setName($L)",
                 BUILDER_NAME,
-                identifierValue(findUidField(classMeta), ClassName.get("org.identityconnectors.framework.common.objects", "Uid")),
-                identifierValue(findNameField(classMeta), ClassName.get("org.identityconnectors.framework.common.objects", "Name")));
+                identifierValue(findUidField(classMeta)),
+                identifierValue(findNameField(classMeta)));
 
         for (FieldMeta fieldMeta : classMeta.getFields()) {
             Optional<ExecutableElement> getter = fieldMeta.getGetter();
@@ -154,9 +154,10 @@ public class ConnectorObjectBuilderGenerator {
     }
 
     /**
-     * ConnId only accepts String (or Uid/Name) here, so other getter types are converted to String.
+     * ConnId only accepts a String here, so other getter types are converted to String. A getter returning a ConnId
+     * Uid or Name is a compile error, reported by the preprocessor.
      */
-    private CodeBlock identifierValue(FieldMeta field, ClassName connIdType) {
+    private CodeBlock identifierValue(FieldMeta field) {
         ExecutableElement getter = field.getGetter().orElseThrow();
         CodeBlock call = CodeBlock.of("$L.$L()", PARAM_CONNECTOR_BUILDER, getter.getSimpleName());
         if (field.getEnumMeta().isPresent()) {
@@ -164,7 +165,7 @@ public class ConnectorObjectBuilderGenerator {
             return CodeBlock.of("$L == null ? null : $L.$L()", call, call, field.getEnumMeta().get().getToStringMethod());
         }
         TypeName type = TypeName.get(getter.getReturnType());
-        if (type.equals(ClassName.get(String.class)) || type.equals(connIdType)) {
+        if (type.equals(ClassName.get(String.class))) {
             return call;
         }
         if (type.isPrimitive()) {
