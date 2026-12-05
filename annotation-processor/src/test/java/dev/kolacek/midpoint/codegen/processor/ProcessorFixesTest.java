@@ -351,6 +351,20 @@ public class ProcessorFixesTest {
                 .onLine(32);
     }
 
+    @Test
+    public void missingEnumMethod() {
+        Compilation compilation = compileFailing("EnumMethodMissingClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Enum Kind has no accessible method getCod() returning String");
+    }
+
+    @Test
+    public void enumMethodNotReturningString() {
+        Compilation compilation = compileFailing("EnumMethodNotStringClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Enum Kind has no accessible method getCode() returning String");
+    }
+
     private static void assertAttributeInfo(ObjectClassInfo info, String name, Class<?> type, boolean multivalued) {
         AttributeInfo attributeInfo = attributeInfo(info, name);
         Assertions.assertEquals(type, attributeInfo.getType(), name);

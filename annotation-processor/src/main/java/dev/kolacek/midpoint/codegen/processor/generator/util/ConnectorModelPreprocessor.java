@@ -38,6 +38,7 @@ import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
+import javax.lang.model.util.ElementFilter;
 import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
 import java.math.BigDecimal;
@@ -340,10 +341,19 @@ public class ConnectorModelPreprocessor {
                 continue;
             }
             // The generated code calls the enum's toString method, and names the enum in the type of an Optional
-            for (Element type = typeUtils.asElement(unwrapOptional(getter.getReturnType())); type instanceof TypeElement; type = type.getEnclosingElement()) {
+            TypeElement enumType = (TypeElement) typeUtils.asElement(unwrapOptional(getter.getReturnType()));
+            for (Element type = enumType; type instanceof TypeElement; type = type.getEnclosingElement()) {
                 if (!isAccessible(type, samePackage)) {
                     throw new InaccessibleElementException(fieldMeta.getFieldElement(), String.format("%s must be public, generated class %s uses it for the enum of field %s", type.getSimpleName(), generatedClass, fieldMeta.getFieldElement().getSimpleName()));
                 }
+            }
+            String toStringMethod = fieldMeta.getEnumMeta().get().getToStringMethod();
+            TypeMirror string = elementUtils.getTypeElement(String.class.getCanonicalName()).asType();
+            boolean callable = ElementFilter.methodsIn(elementUtils.getAllMembers(enumType)).stream()
+                    .anyMatch(method -> method.getSimpleName().contentEquals(toStringMethod) && method.getParameters().isEmpty()
+                            && typeUtils.isSameType(method.getReturnType(), string) && isAccessible(method, samePackage));
+            if (!callable) {
+                throw new InaccessibleElementException(fieldMeta.getFieldElement(), String.format("Enum %s has no accessible method %s() returning String, which generated class %s calls for field %s", enumType.getSimpleName(), toStringMethod, generatedClass, fieldMeta.getFieldElement().getSimpleName()));
             }
         }
     }
