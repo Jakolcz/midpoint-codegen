@@ -21,6 +21,22 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
+/**
+ * Marks the field whose value becomes the {@link org.identityconnectors.framework.common.objects.Uid} of the connector object.
+ * <p>
+ * A class annotated with {@link ConnectorModel} must have exactly one {@code @UidField}, which may be the same field as
+ * the {@link NameField}. The field needs a getter, whatever the {@link ConnectorModel#missingGetterPolicy()}, and neither
+ * the field nor its getter may be an array, an {@link Iterable}, an {@link java.util.Optional} or one of
+ * {@link java.util.OptionalInt}, {@link java.util.OptionalLong} and {@link java.util.OptionalDouble}.
+ * A value that isn't a {@code String} is converted to one, an enum by its {@link EnumAttribute#toStringMethod()}.
+ * </p>
+ * <p>
+ * Like any other field, the field is also added as an ordinary attribute.
+ * </p>
+ *
+ * @see NameField
+ * @see org.identityconnectors.framework.common.objects.ConnectorObjectBuilder#setUid(String)
+ */
 @Retention(RetentionPolicy.CLASS)
 @Target(ElementType.FIELD)
 public @interface UidField {
