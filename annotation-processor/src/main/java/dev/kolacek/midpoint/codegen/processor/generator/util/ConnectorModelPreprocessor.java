@@ -357,18 +357,18 @@ public class ConnectorModelPreprocessor {
      * The generated class calls the model class and its getters, so they must be visible from the generated package.
      */
     private void validateAccessibility(ClassMeta classMeta, TypeElement classElement, List<FieldMeta> fieldMetas) {
-        boolean samePackage = classMeta.getGeneratedPackageName().equals(classMeta.getPackageName());
-        ClassName generatedClass = ClassName.get(classMeta.getGeneratedPackageName(), classMeta.getGeneratedClassName());
+        String generatedPackage = classMeta.getGeneratedPackageName();
+        ClassName generatedClass = ClassName.get(generatedPackage, classMeta.getGeneratedClassName());
 
         for (Element type = classElement; type instanceof TypeElement; type = type.getEnclosingElement()) {
-            if (!isAccessible(type, samePackage)) {
+            if (!isAccessible(type, generatedPackage)) {
                 throw new InaccessibleElementException(type, String.format("Class %s must be public to be used by generated class %s", type.getSimpleName(), generatedClass));
             }
         }
 
         for (FieldMeta fieldMeta : fieldMetas) {
             ExecutableElement getter = fieldMeta.getGetter().orElse(null);
-            if (getter != null && !isAccessible(getter, samePackage)) {
+            if (getter != null && !isAccessible(getter, generatedPackage)) {
                 throw new InaccessibleElementException(getter, String.format("Getter %s must be public to be used by generated class %s", getter.getSimpleName(), generatedClass));
             }
             if (getter == null || fieldMeta.getEnumMeta().isEmpty()) {
@@ -377,24 +377,32 @@ public class ConnectorModelPreprocessor {
             // The generated code calls the enum's toString method, and names the enum in the type of an Optional
             TypeElement enumType = (TypeElement) typeUtils.asElement(unwrapOptional(getter.getReturnType()));
             for (Element type = enumType; type instanceof TypeElement; type = type.getEnclosingElement()) {
-                if (!isAccessible(type, samePackage)) {
+                if (!isAccessible(type, generatedPackage)) {
                     throw new InaccessibleElementException(fieldMeta.getFieldElement(), String.format("%s must be public, generated class %s uses it for the enum of field %s", type.getSimpleName(), generatedClass, fieldMeta.getFieldElement().getSimpleName()));
                 }
             }
             String toStringMethod = fieldMeta.getEnumMeta().get().getToStringMethod();
             TypeMirror string = elementUtils.getTypeElement(String.class.getCanonicalName()).asType();
+            // The return type as seen from the enum, so a method of a generic interface such as HasCode<String> matches
             boolean callable = ElementFilter.methodsIn(elementUtils.getAllMembers(enumType)).stream()
                     .anyMatch(method -> method.getSimpleName().contentEquals(toStringMethod) && method.getParameters().isEmpty()
-                            && typeUtils.isSameType(method.getReturnType(), string) && isAccessible(method, samePackage));
+                            && !method.getModifiers().contains(Modifier.STATIC)
+                            && typeUtils.isSameType(((ExecutableType) typeUtils.asMemberOf((DeclaredType) enumType.asType(), method)).getReturnType(), string)
+                            && isAccessible(method, generatedPackage));
             if (!callable) {
                 throw new InaccessibleElementException(fieldMeta.getFieldElement(), String.format("Enum %s has no accessible method %s() returning String, which generated class %s calls for field %s", enumType.getSimpleName(), toStringMethod, generatedClass, fieldMeta.getFieldElement().getSimpleName()));
             }
         }
     }
 
-    private boolean isAccessible(Element element, boolean samePackage) {
+    /**
+     * Public, or not private and declared in the generated package. Protected doesn't help from another package,
+     * because the generated class is no subclass.
+     */
+    private boolean isAccessible(Element element, String generatedPackage) {
         Set<Modifier> modifiers = element.getModifiers();
-        return modifiers.contains(Modifier.PUBLIC) || (samePackage && !modifiers.contains(Modifier.PRIVATE));
+        return modifiers.contains(Modifier.PUBLIC) || (!modifiers.contains(Modifier.PRIVATE)
+                && elementUtils.getPackageOf(element).getQualifiedName().contentEquals(generatedPackage));
     }
 
     /**
