@@ -365,6 +365,18 @@ public class ProcessorFixesTest {
         CompilationSubject.assertThat(compilation).hadErrorContaining("Enum Kind has no accessible method getCode() returning String");
     }
 
+    @Test
+    public void rawListAndEnumAreUnsupported() {
+        Compilation compilation = Compiler.javac()
+                .withProcessors(new MidPointModelProcessor())
+                .compile(JavaFileObjects.forResource("RawTypesClass.java"));
+
+        CompilationSubject.assertThat(compilation).failed();
+        CompilationSubject.assertThat(compilation).hadErrorCount(2);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Unsupported type 'java.util.List'");
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Unsupported type 'java.lang.Enum'");
+    }
+
     private static void assertAttributeInfo(ObjectClassInfo info, String name, Class<?> type, boolean multivalued) {
         AttributeInfo attributeInfo = attributeInfo(info, name);
         Assertions.assertEquals(type, attributeInfo.getType(), name);

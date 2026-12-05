@@ -54,7 +54,6 @@ import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 public class ConnectorModelPreprocessor {
 
@@ -64,13 +63,12 @@ public class ConnectorModelPreprocessor {
     private static final Set<Class<?>> SUPPORTED_BASIC_CLASSES = Set.of(String.class, long.class, Long.class, char.class,
             Character.class, double.class, Double.class, float.class, Float.class, int.class, Integer.class, boolean.class,
             Boolean.class, byte.class, Byte.class, byte[].class, BigDecimal.class, BigInteger.class, GuardedByteArray.class,
-            GuardedString.class, /*Map.class,*/ ZonedDateTime.class, Enum.class);
+            GuardedString.class, /*Map.class,*/ ZonedDateTime.class);
     private static final Set<Class<?>> SUPPORTED_COLLECTION_CLASSES = Set.of(List.class, Set.class);
 
     private static final Set<String> SUPPORTED_BASIC_CLASSES_FQN = SUPPORTED_BASIC_CLASSES.stream().map(Class::getCanonicalName).collect(Collectors.toSet());
     private static final Set<String> SUPPORTED_COLLECTION_CLASSES_FQN = SUPPORTED_COLLECTION_CLASSES.stream().map(Class::getCanonicalName).collect(Collectors.toSet());
 
-    private static final Set<String> SUPPORTED_ALL_CLASSES_FQN = Stream.concat(SUPPORTED_BASIC_CLASSES_FQN.stream(), SUPPORTED_COLLECTION_CLASSES_FQN.stream()).collect(Collectors.toSet());
     private static final Set<String> PRIMITIVE_OPTIONAL_CLASSES_FQN = Set.of(OptionalInt.class.getCanonicalName(),
             OptionalLong.class.getCanonicalName(), OptionalDouble.class.getCanonicalName());
 
@@ -249,7 +247,7 @@ public class ConnectorModelPreprocessor {
 
     private boolean isSupported(TypeName typeName) {
         String className = typeName.toString();
-        return SUPPORTED_ALL_CLASSES_FQN.contains(className);
+        return SUPPORTED_BASIC_CLASSES_FQN.contains(className);
     }
 
     private void reportUnsupported(TypeName typeName, Element element, ReportingPolicy reportingPolicy) {
@@ -259,9 +257,9 @@ public class ConnectorModelPreprocessor {
         }
 
         if (reportingPolicy == ReportingPolicy.ERROR) {
-            messagingService.error(element, "Unsupported type '%s' for connector attribute. Supported types are: %s", typeName, SUPPORTED_ALL_CLASSES_FQN);
+            messagingService.error(element, "Unsupported type '%s' for connector attribute. Supported types are %s, and arrays, Lists and Sets of them", typeName, SUPPORTED_BASIC_CLASSES_FQN);
         } else if (reportingPolicy == ReportingPolicy.WARNING) {
-            messagingService.warn(element, "Unsupported type '%s' for connector attribute. Supported types are: %s", typeName, SUPPORTED_ALL_CLASSES_FQN);
+            messagingService.warn(element, "Unsupported type '%s' for connector attribute. Supported types are %s, and arrays, Lists and Sets of them", typeName, SUPPORTED_BASIC_CLASSES_FQN);
         }
     }
 
