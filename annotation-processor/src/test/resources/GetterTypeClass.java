@@ -17,9 +17,14 @@
 package dev.kolacek.generator.test;
 
 import dev.kolacek.midpoint.codegen.annotation.ConnectorModel;
+import dev.kolacek.midpoint.codegen.annotation.EnumAttribute;
 import dev.kolacek.midpoint.codegen.annotation.NameField;
 import dev.kolacek.midpoint.codegen.annotation.UidField;
 import dev.kolacek.midpoint.codegen.config.ReportingPolicy;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
 
 /**
  * Plain fields whose getter returns another type: the getter's type decides.
@@ -27,16 +32,20 @@ import dev.kolacek.midpoint.codegen.config.ReportingPolicy;
 @ConnectorModel(unsupportedTypePolicy = ReportingPolicy.ERROR, missingGetterPolicy = ReportingPolicy.ERROR)
 public class GetterTypeClass {
 
+    // An Optional field is a valid uid and name when its getter returns a single String
     @UidField
     @NameField
-    private String id = "id-1";
-    // An enum field read as a String
+    private Optional<String> id = Optional.of("id-1");
+    // An enum field read as a String, so its @EnumAttribute has no effect
+    @EnumAttribute(toStringMethod = "label")
     private Status status = Status.ACTIVE;
     // A String field read as an enum
     private String level = "HIGH";
+    // A List field read as a Collection
+    private List<String> roles = List.of("admin", "user");
 
     public String getId() {
-        return id;
+        return id.orElseThrow();
     }
 
     public String getStatus() {
@@ -47,8 +56,16 @@ public class GetterTypeClass {
         return Level.valueOf(level);
     }
 
+    public Collection<String> getRoles() {
+        return roles;
+    }
+
     public enum Status {
-        ACTIVE
+        ACTIVE;
+
+        public String label() {
+            return "Active";
+        }
     }
 
     public enum Level {

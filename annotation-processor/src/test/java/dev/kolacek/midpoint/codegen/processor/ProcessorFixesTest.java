@@ -327,19 +327,35 @@ public class ProcessorFixesTest {
 
     @Test
     public void getterTypeDecides() throws Exception {
-        ClassLoader loader = classLoader(compileAndRecompile("GetterTypeClass.java"));
+        Compilation compilation = compileAndRecompile("GetterTypeClass.java");
+        CompilationSubject.assertThat(compilation).hadWarningCount(1);
+        CompilationSubject.assertThat(compilation).hadWarningContaining("@EnumAttribute is ignored, getter getStatus() doesn't return an enum");
+        ClassLoader loader = classLoader(compilation);
         Class<?> model = loader.loadClass("dev.kolacek.generator.test.GetterTypeClass");
         Class<?> builders = loader.loadClass("dev.kolacek.generator.test.GetterTypeClassBuilders");
 
         ObjectClassInfo info = ((ObjectClassInfoBuilder) builders.getMethod("objectClassInfoBuilder").invoke(null)).build();
         assertAttributeInfo(info, "status", String.class, false);
         assertAttributeInfo(info, "level", String.class, false);
+        assertAttributeInfo(info, "roles", String.class, true);
 
         ConnectorObject object = ((ConnectorObjectBuilder) builders.getMethod("connectorObjectBuilder", model)
                 .invoke(null, model.getConstructor().newInstance())).build();
+        Assertions.assertEquals("id-1", object.getUid().getUidValue());
         // An enum field read through a String getter, and a String field read through an enum getter
         Assertions.assertEquals(List.of("active"), object.getAttributeByName("status").getValue());
         Assertions.assertEquals(List.of("HIGH"), object.getAttributeByName("level").getValue());
+        Assertions.assertEquals(List.of("admin", "user"), object.getAttributeByName("roles").getValue());
+    }
+
+    @Test
+    public void unsupportedGetterTypeIsReportedOnTheGetter() {
+        Compilation compilation = compileFailing("GetterTypeErrorClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Unsupported type 'java.util.Date'")
+                .inFile(JavaFileObjects.forResource("GetterTypeErrorClass.java"))
+                .onLine(41);
+        CompilationSubject.assertThat(compilation).hadWarningContaining("Expected getter name: 'getFoo'");
     }
 
     @Test

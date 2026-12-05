@@ -36,6 +36,7 @@ import javax.annotation.Nullable;
 import javax.lang.model.element.*;
 import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.ExecutableType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
@@ -44,6 +45,7 @@ import javax.lang.model.util.Types;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.ZonedDateTime;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
@@ -64,10 +66,8 @@ public class ConnectorModelPreprocessor {
             Character.class, double.class, Double.class, float.class, Float.class, int.class, Integer.class, boolean.class,
             Boolean.class, byte.class, Byte.class, byte[].class, BigDecimal.class, BigInteger.class, GuardedByteArray.class,
             GuardedString.class, /*Map.class,*/ ZonedDateTime.class);
-    private static final Set<Class<?>> SUPPORTED_COLLECTION_CLASSES = Set.of(List.class, Set.class);
 
     private static final Set<String> SUPPORTED_BASIC_CLASSES_FQN = SUPPORTED_BASIC_CLASSES.stream().map(Class::getCanonicalName).collect(Collectors.toSet());
-    private static final Set<String> SUPPORTED_COLLECTION_CLASSES_FQN = SUPPORTED_COLLECTION_CLASSES.stream().map(Class::getCanonicalName).collect(Collectors.toSet());
 
     private static final Set<String> PRIMITIVE_OPTIONAL_CLASSES_FQN = Set.of(OptionalInt.class.getCanonicalName(),
             OptionalLong.class.getCanonicalName(), OptionalDouble.class.getCanonicalName());
@@ -155,9 +155,14 @@ public class ConnectorModelPreprocessor {
 
     private void handleTypeInfo(FieldMeta fieldMeta, VariableElement fieldElement, ReportingPolicy unsupportedTypePolicy) {
         ExecutableElement getter = fieldMeta.getGetter().orElse(null);
+        if (getter == null) {
+            // The generator leaves out a field without a getter, so its type doesn't matter
+            fieldMeta.setSupported(false);
+            return;
+        }
         // The generator adds what the getter returns, so the getter's type decides. When it differs from the field's,
         // an unsupported type is reported on the getter.
-        TypeMirror sourceType = getter != null ? getter.getReturnType() : fieldElement.asType();
+        TypeMirror sourceType = getter.getReturnType();
         Element typeSource = typeUtils.isSameType(sourceType, fieldElement.asType()) ? fieldElement : getter;
         TypeMirror fieldType = unwrapOptional(sourceType);
         TypeKind fieldTypeKind = fieldType.getKind();
@@ -186,26 +191,17 @@ public class ConnectorModelPreprocessor {
             if (elementKind == ElementKind.ENUM) {
                 typeName = TypeName.get(String.class);
                 fieldMeta.setEnumMeta(new EnumMeta(AnnotationUtil.getEnumToString(fieldElement.getAnnotation(EnumAttribute.class))));
-            } else if (SUPPORTED_COLLECTION_CLASSES_FQN.contains(typeElement.getQualifiedName().toString())) {
+            } else if (fieldTypeKind == TypeKind.DECLARED && typeUtils.isAssignable(typeUtils.erasure(fieldType), erasureOf(Collection.class))) {
+                // Any Collection, which the generator passes to ConnId's addAttribute(String, Collection<?>)
                 multivalued = true;
-
-                if (fieldType instanceof DeclaredType declaredType) {
-                    List<? extends TypeMirror> typeArguments = declaredType.getTypeArguments();
-                    if (!typeArguments.isEmpty()) {
-                        // Use the first type argument
-                        TypeMirror elementType = typeArguments.get(0);
-                        typeName = TypeName.get(elementType);
-                    } else {
-                        // TODO needs better handling, probably conversion to String?
-                        typeName = TypeName.get(Object.class);
-                    }
-                } else {
-                    // Fallback
-                    typeName = TypeName.get(Object.class);
-                }
+                typeName = TypeName.get(collectionElementType((DeclaredType) fieldType));
             } else {
                 typeName = TypeName.get(fieldType);
             }
+        }
+
+        if (fieldElement.getAnnotation(EnumAttribute.class) != null && fieldMeta.getEnumMeta().isEmpty()) {
+            messagingService.warn(fieldElement, "@EnumAttribute is ignored, getter %s() doesn't return an enum", getter.getSimpleName());
         }
 
         boolean isSupported = isSupported(typeName);
@@ -273,9 +269,9 @@ public class ConnectorModelPreprocessor {
 
             ExecutableElement methodElement = (ExecutableElement) enclosedElement;
 
-            // Check if method name matches and it has no parameters
+            // A getter has the expected name, takes no parameters and returns a value
             if (methodElement.getSimpleName().toString().equals(expectedGetterName) &&
-                    methodElement.getParameters().isEmpty()) {
+                    methodElement.getParameters().isEmpty() && methodElement.getReturnType().getKind() != TypeKind.VOID) {
                 return methodElement;
             }
         }
@@ -296,16 +292,16 @@ public class ConnectorModelPreprocessor {
         }
 
         for (FieldMeta fieldMeta : fieldMetas) {
-            // Arrays (byte[] included) and collections can't be turned into a String uid or name. The getter is
-            // checked too, because its return value is what the generator converts.
-            boolean manyValues = holdsManyValues(fieldMeta.getFieldElement().asType())
-                    || fieldMeta.getGetter().map(getter -> holdsManyValues(getter.getReturnType())).orElse(false);
-            if ((fieldMeta.isUidField() || fieldMeta.isNameField()) && manyValues) {
+            if (!fieldMeta.isUidField() && !fieldMeta.isNameField()) {
+                continue;
+            }
+            // The generator converts what the getter returns, so its type decides, like for any attribute
+            TypeMirror type = fieldMeta.getGetter().map(ExecutableElement::getReturnType).orElse(fieldMeta.getFieldElement().asType());
+            // Arrays (byte[] included) and collections can't be turned into a String uid or name
+            if (holdsManyValues(type)) {
                 messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must hold a single value, not an array or collection");
             }
-            boolean optional = isAnyOptional(fieldMeta.getFieldElement().asType())
-                    || fieldMeta.getGetter().map(getter -> isAnyOptional(getter.getReturnType())).orElse(false);
-            if ((fieldMeta.isUidField() || fieldMeta.isNameField()) && optional) {
+            if (isAnyOptional(type)) {
                 // ConnId needs a uid and a name on every object, so an empty value could only fail at runtime
                 messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must not be Optional, every connector object needs a uid and a name");
             }
@@ -313,8 +309,26 @@ public class ConnectorModelPreprocessor {
     }
 
     private boolean holdsManyValues(TypeMirror type) {
-        TypeMirror iterable = typeUtils.erasure(elementUtils.getTypeElement(Iterable.class.getCanonicalName()).asType());
-        return type.getKind() == TypeKind.ARRAY || typeUtils.isAssignable(typeUtils.erasure(type), iterable);
+        return type.getKind() == TypeKind.ARRAY || typeUtils.isAssignable(typeUtils.erasure(type), erasureOf(Iterable.class));
+    }
+
+    private TypeMirror erasureOf(Class<?> type) {
+        return typeUtils.erasure(elementUtils.getTypeElement(type.getCanonicalName()).asType());
+    }
+
+    /**
+     * The element type of a collection, read from its {@code iterator()}, so that a subtype such as
+     * {@code ArrayList<String>} resolves too. A raw collection gives {@code Object}, which is unsupported.
+     */
+    private TypeMirror collectionElementType(DeclaredType collection) {
+        ExecutableElement iterator = ElementFilter.methodsIn(elementUtils.getTypeElement(Iterable.class.getCanonicalName()).getEnclosedElements()).stream()
+                .filter(method -> method.getSimpleName().contentEquals("iterator"))
+                .findFirst()
+                .orElseThrow();
+        DeclaredType iteratorType = (DeclaredType) ((ExecutableType) typeUtils.asMemberOf(collection, iterator)).getReturnType();
+        return iteratorType.getTypeArguments().isEmpty()
+                ? elementUtils.getTypeElement(Object.class.getCanonicalName()).asType()
+                : iteratorType.getTypeArguments().get(0);
     }
 
     /**
