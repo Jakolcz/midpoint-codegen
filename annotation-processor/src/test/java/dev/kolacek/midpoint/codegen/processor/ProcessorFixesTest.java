@@ -185,12 +185,15 @@ public class ProcessorFixesTest {
         Assertions.assertEquals(ObjectClass.ACCOUNT, object.getObjectClass());
         Assertions.assertEquals("id-1", object.getUid().getUidValue());
         Assertions.assertEquals("id-1", object.getName().getNameValue());
-        // Every attribute in the schema got a non-null value, except the guarded ones the fixture leaves null
+        // Every attribute in the schema got a non-null value, except the guarded ones the fixture leaves null, which
+        // are left out
         for (AttributeInfo attributeInfo : info.getAttributeInfo()) {
             String name = attributeInfo.getName();
             Attribute attribute = object.getAttributeByName(name);
-            Assertions.assertNotNull(attribute, name);
-            if (!name.startsWith("guarded")) {
+            if (name.startsWith("guarded")) {
+                Assertions.assertNull(attribute, name);
+            } else {
+                Assertions.assertNotNull(attribute, name);
                 Assertions.assertTrue(attribute.getValue() != null && attribute.getValue().stream().anyMatch(Objects::nonNull), name);
             }
         }
@@ -207,8 +210,6 @@ public class ProcessorFixesTest {
         Assertions.assertEquals(List.of((byte) 7, (byte) 8), object.getAttributeByName("boxedByteArray").getValue());
         // A getter whose element type differs from the field's keeps its null elements
         Assertions.assertEquals(Arrays.asList(5, null), object.getAttributeByName("codes").getValue());
-        // A null array gives an attribute with no values
-        Assertions.assertEquals(List.of(), object.getAttributeByName("guardedStrings").getValue());
 
         // byte[][] is a multivalued binary attribute
         assertAttributeInfo(info, "byteArrays", byte[].class, true);
@@ -435,6 +436,27 @@ public class ProcessorFixesTest {
         Compilation compilation = compileFailing("BlankObjectClassClass.java");
 
         CompilationSubject.assertThat(compilation).hadErrorContaining("objectClassType ' ' is not a concrete object class");
+    }
+
+    @Test
+    public void nullValuesAddNoAttribute() throws Exception {
+        ClassLoader loader = classLoader(compileAndRecompile("NullValuesClass.java"));
+        Class<?> model = loader.loadClass("dev.kolacek.generator.test.NullValuesClass");
+        Class<?> builders = loader.loadClass("dev.kolacek.generator.test.NullValuesClassBuilders");
+
+        ObjectClassInfo info = ((ObjectClassInfoBuilder) builders.getMethod("objectClassInfoBuilder").invoke(null)).build();
+        // Building it must not throw, a null __PASSWORD__ included
+        ConnectorObject object = ((ConnectorObjectBuilder) builders.getMethod("connectorObjectBuilder", model)
+                .invoke(null, model.getConstructor().newInstance())).build();
+
+        Assertions.assertEquals(List.of(0), object.getAttributeByName("count").getValue());
+        Assertions.assertEquals(List.of("id-1"), object.getAttributeByName("id").getValue());
+        for (AttributeInfo attributeInfo : info.getAttributeInfo()) {
+            String name = attributeInfo.getName();
+            if (!List.of("count", "id", Name.NAME).contains(name)) {
+                Assertions.assertNull(object.getAttributeByName(name), name);
+            }
+        }
     }
 
     private static void assertAttributeInfo(ObjectClassInfo info, String name, Class<?> type, boolean multivalued) {
