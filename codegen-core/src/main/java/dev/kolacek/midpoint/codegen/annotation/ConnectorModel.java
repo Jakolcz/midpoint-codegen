@@ -46,8 +46,9 @@ public @interface ConnectorModel {
      * must start and end with {@code __}.
      * </p>
      * <p>
-     * {@code __ALL__} and a blank value are compile errors: {@code __ALL__} is only a search wildcard, never the class of
-     * a connector object.
+     * {@code __ALL__} in any case and a blank value are compile errors: {@code __ALL__} is only a search wildcard, never
+     * the class of a connector object. ConnId compares object class names ignoring case, so {@code __group__} is
+     * {@code __GROUP__} too.
      * </p>
      *
      * @return The name of the object class.

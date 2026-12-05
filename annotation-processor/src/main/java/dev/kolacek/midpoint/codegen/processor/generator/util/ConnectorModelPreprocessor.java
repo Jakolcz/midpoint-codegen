@@ -50,6 +50,7 @@ import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
@@ -476,7 +477,8 @@ public class ConnectorModelPreprocessor {
             messagingService.error(classElement, "objectClassType '%s' is not a concrete object class, use %s, %s or a custom name",
                     objectClassType, ObjectClass.ACCOUNT_NAME, ObjectClass.GROUP_NAME);
         }
-        classMeta.setObjectClassMeta(OBJECT_CLASS_MAP.getOrDefault(objectClassType, new ObjectClassMeta(objectClassType)));
+        // ConnId compares object class names ignoring case, so __group__ is ObjectClass.GROUP too
+        classMeta.setObjectClassMeta(OBJECT_CLASS_MAP.getOrDefault(objectClassType.toUpperCase(Locale.ROOT), new ObjectClassMeta(objectClassType)));
 
         return classMeta;
     }

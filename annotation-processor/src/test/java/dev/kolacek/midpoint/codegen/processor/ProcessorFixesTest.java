@@ -432,6 +432,20 @@ public class ProcessorFixesTest {
     }
 
     @Test
+    public void groupObjectClass() throws Exception {
+        ClassLoader loader = classLoader(compileAndRecompile("GroupObjectClassClass.java"));
+        Class<?> model = loader.loadClass("dev.kolacek.generator.test.GroupObjectClassClass");
+        Class<?> builders = loader.loadClass("dev.kolacek.generator.test.GroupObjectClassClassBuilders");
+
+        ObjectClassInfo info = ((ObjectClassInfoBuilder) builders.getMethod("objectClassInfoBuilder").invoke(null)).build();
+        ConnectorObject object = ((ConnectorObjectBuilder) builders.getMethod("connectorObjectBuilder", model)
+                .invoke(null, model.getConstructor().newInstance())).build();
+
+        Assertions.assertEquals(ObjectClass.GROUP_NAME, info.getType());
+        Assertions.assertEquals(ObjectClass.GROUP, object.getObjectClass());
+    }
+
+    @Test
     public void blankObjectClassIsRejected() {
         Compilation compilation = compileFailing("BlankObjectClassClass.java");
 
