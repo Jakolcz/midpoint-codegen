@@ -130,6 +130,7 @@ public class ProcessorFixesTest {
         generated.doesNotContain("\"created\"");
         // Field without getter is skipped too, it would never get a value
         generated.doesNotContain("\"description\"");
+        generated.doesNotContain("\"alias\"");
     }
 
     @Test
@@ -249,6 +250,10 @@ public class ProcessorFixesTest {
         assertAttributeInfo(info, "kind", String.class, false);
         assertAttributeInfo(info, "email", String.class, false);
         assertAttributeInfo(info, "plainKind", String.class, false);
+        assertAttributeInfo(info, "title", String.class, false);
+        assertAttributeInfo(info, "status", String.class, false);
+        assertAttributeInfo(info, "level", String.class, false);
+        assertAttributeInfo(info, "photo", byte[].class, false);
 
         ConnectorObject populated = ((ConnectorObjectBuilder) builders.getMethod("connectorObjectBuilder", model)
                 .invoke(null, model.getConstructor().newInstance())).build();
@@ -257,11 +262,15 @@ public class ProcessorFixesTest {
         Assertions.assertEquals(List.of("first"), populated.getAttributeByName("kind").getValue());
         Assertions.assertEquals(List.of("a@b.c"), populated.getAttributeByName("email").getValue());
         Assertions.assertEquals(List.of("second"), populated.getAttributeByName("plainKind").getValue());
+        Assertions.assertEquals(List.of("t"), populated.getAttributeByName("title").getValue());
+        Assertions.assertEquals(List.of("first"), populated.getAttributeByName("status").getValue());
+        Assertions.assertEquals(List.of("second"), populated.getAttributeByName("level").getValue());
+        Assertions.assertArrayEquals(new byte[]{1, 2}, (byte[]) populated.getAttributeByName("photo").getValue().get(0));
 
         // Empty and null Optionals give no attribute at all
         ConnectorObject empty = ((ConnectorObjectBuilder) builders.getMethod("connectorObjectBuilder", model)
                 .invoke(null, model.getMethod("empty").invoke(null))).build();
-        for (String name : List.of("nickname", "age", "kind", "email", "plainKind")) {
+        for (String name : List.of("nickname", "age", "kind", "email", "plainKind", "status", "level", "photo")) {
             Assertions.assertNull(empty.getAttributeByName(name), name);
         }
     }
@@ -273,10 +282,16 @@ public class ProcessorFixesTest {
                 .compile(JavaFileObjects.forResource("OptionalUnsupportedClass.java"));
 
         CompilationSubject.assertThat(compilation).failed();
-        CompilationSubject.assertThat(compilation).hadErrorCount(3);
+        CompilationSubject.assertThat(compilation).hadErrorCount(4);
         CompilationSubject.assertThat(compilation).hadErrorContaining("Unsupported type 'java.util.Optional<java.util.List<java.lang.String>>'");
         CompilationSubject.assertThat(compilation).hadErrorContaining("Unsupported type 'java.util.Optional<java.util.Optional<java.lang.String>>'");
-        CompilationSubject.assertThat(compilation).hadErrorContaining("Unsupported type 'java.util.Optional<java.lang.String[]>'");
+        // The getter's type is reported on the getter, not on the String[] field
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Unsupported type 'java.util.Optional<java.lang.String[]>'")
+                .inFile(JavaFileObjects.forResource("OptionalUnsupportedClass.java"))
+                .onLine(53);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Unsupported type 'java.util.OptionalInt'")
+                .inFile(JavaFileObjects.forResource("OptionalUnsupportedClass.java"))
+                .onLine(57);
     }
 
     @Test
@@ -284,6 +299,30 @@ public class ProcessorFixesTest {
         Compilation compilation = compileFailing("OptionalUidClass.java");
 
         CompilationSubject.assertThat(compilation).hadErrorContaining("must not be Optional");
+    }
+
+    @Test
+    public void optionalIdentifierFields() {
+        Compilation compilation = Compiler.javac()
+                .withProcessors(new MidPointModelProcessor())
+                .compile(JavaFileObjects.forResource("OptionalIdentifierClass.java"));
+
+        // An OptionalInt uid getter and an Optional name field
+        CompilationSubject.assertThat(compilation).failed();
+        CompilationSubject.assertThat(compilation).hadErrorCount(2);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("must not be Optional")
+                .inFile(JavaFileObjects.forResource("OptionalIdentifierClass.java"))
+                .onLine(30);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("must not be Optional")
+                .inFile(JavaFileObjects.forResource("OptionalIdentifierClass.java"))
+                .onLine(32);
+    }
+
+    @Test
+    public void privateEnumInOptional() {
+        Compilation compilation = compileFailing("PrivateEnumClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Kind must be public");
     }
 
     private static void assertAttributeInfo(ObjectClassInfo info, String name, Class<?> type, boolean multivalued) {

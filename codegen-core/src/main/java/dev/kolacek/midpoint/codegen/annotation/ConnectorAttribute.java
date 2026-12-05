@@ -37,6 +37,12 @@ public @interface ConnectorAttribute {
      */
     String value() default "";
 
+    /**
+     * Whether the schema marks the attribute as required. The generated code doesn't enforce it: an empty or null
+     * {@code Optional} adds no attribute, even to a required one.
+     *
+     * @return {@code true} if the attribute is required.
+     */
     boolean required() default AnnotationDefaults.ConnectorAttribute.DEFAULT_REQUIRED;
 
     /**

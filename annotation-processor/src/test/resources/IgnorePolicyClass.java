@@ -22,6 +22,7 @@ import dev.kolacek.midpoint.codegen.annotation.UidField;
 import dev.kolacek.midpoint.codegen.config.ReportingPolicy;
 
 import java.util.Date;
+import java.util.Optional;
 
 @ConnectorModel(unsupportedTypePolicy = ReportingPolicy.IGNORE, missingGetterPolicy = ReportingPolicy.IGNORE)
 public class IgnorePolicyClass {
@@ -31,6 +32,7 @@ public class IgnorePolicyClass {
     private String id;
     private Date created;
     private String description;
+    private Optional<String> alias;
 
     public String getId() {
         return id;

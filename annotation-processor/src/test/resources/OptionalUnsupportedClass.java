@@ -23,6 +23,7 @@ import dev.kolacek.midpoint.codegen.config.ReportingPolicy;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 @ConnectorModel(unsupportedTypePolicy = ReportingPolicy.ERROR)
 public class OptionalUnsupportedClass {
@@ -34,6 +35,8 @@ public class OptionalUnsupportedClass {
     private Optional<Optional<String>> nested;
     // A plain field, but the getter returns an Optional of an array
     private String[] codes;
+    // OptionalInt isn't unwrapped
+    private int count;
 
     public String getId() {
         return id;
@@ -49,5 +52,9 @@ public class OptionalUnsupportedClass {
 
     public Optional<String[]> getCodes() {
         return Optional.ofNullable(codes);
+    }
+
+    public OptionalInt getCount() {
+        return OptionalInt.of(count);
     }
 }

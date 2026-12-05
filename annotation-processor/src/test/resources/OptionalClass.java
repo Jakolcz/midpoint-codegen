@@ -42,6 +42,13 @@ public class OptionalClass {
     private String email = "a@b.c";
     @EnumAttribute(toStringMethod = "getCode")
     private Kind plainKind = Kind.SECOND;
+    // An Optional field with a plain getter
+    private Optional<String> title = Optional.of("t");
+    // The getter's Optional decides the type: an enum field read as a String, and a String field read as an enum
+    private Kind status = Kind.FIRST;
+    @EnumAttribute(toStringMethod = "getCode")
+    private String level = "SECOND";
+    private Optional<byte[]> photo = Optional.of(new byte[]{1, 2});
 
     public static OptionalClass empty() {
         OptionalClass empty = new OptionalClass();
@@ -50,6 +57,9 @@ public class OptionalClass {
         empty.kind = Optional.empty();
         empty.email = null;
         empty.plainKind = null;
+        empty.status = null;
+        empty.level = null;
+        empty.photo = Optional.empty();
         return empty;
     }
 
@@ -75,6 +85,22 @@ public class OptionalClass {
 
     public Optional<Kind> getPlainKind() {
         return Optional.ofNullable(plainKind);
+    }
+
+    public String getTitle() {
+        return title.orElse(null);
+    }
+
+    public Optional<String> getStatus() {
+        return Optional.ofNullable(status).map(Kind::getCode);
+    }
+
+    public Optional<Kind> getLevel() {
+        return Optional.ofNullable(level).map(Kind::valueOf);
+    }
+
+    public Optional<byte[]> getPhoto() {
+        return photo;
     }
 
     public enum Kind {
