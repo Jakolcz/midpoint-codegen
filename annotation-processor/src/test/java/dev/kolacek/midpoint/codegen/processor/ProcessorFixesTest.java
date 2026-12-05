@@ -21,12 +21,14 @@ import com.google.testing.compile.CompilationSubject;
 import com.google.testing.compile.Compiler;
 import com.google.common.truth.StringSubject;
 import com.google.testing.compile.JavaFileObjects;
+import dev.kolacek.midpoint.codegen.annotation.ConnectorModel;
 import org.identityconnectors.framework.common.objects.*;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import javax.tools.JavaFileObject;
 import javax.tools.StandardLocation;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -488,7 +490,55 @@ public class ProcessorFixesTest {
     public void uidGetterReturningConnIdUid() {
         Compilation compilation = compileFailing("UidTypeClass.java");
 
-        CompilationSubject.assertThat(compilation).hadErrorContaining("must return the value, not a ConnId Uid or Name");
+        CompilationSubject.assertThat(compilation).hadErrorContaining("must return the value, not a ConnId Attribute such as Uid or Name");
+    }
+
+    @Test
+    public void identifierGettersReturningConnIdAttributes() {
+        JavaFileObject source = JavaFileObjects.forResource("NameTypeClass.java");
+        Compilation compilation = Compiler.javac()
+                .withProcessors(new MidPointModelProcessor())
+                .compile(source);
+
+        CompilationSubject.assertThat(compilation).failed();
+        CompilationSubject.assertThat(compilation).hadErrorCount(2);
+        // The type variable bounded by Uid, and the Name
+        CompilationSubject.assertThat(compilation).hadErrorContaining("not a ConnId Attribute such as Uid or Name").inFile(source).onLine(32);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("not a ConnId Attribute such as Uid or Name").inFile(source).onLine(34);
+    }
+
+    @Test
+    public void identifiersWithoutOwnToString() {
+        JavaFileObject source = JavaFileObjects.forResource("NoToStringIdentifierClass.java");
+        Compilation compilation = Compiler.javac()
+                .withProcessors(new MidPointModelProcessor())
+                .compile(source);
+
+        CompilationSubject.assertThat(compilation).failed();
+        CompilationSubject.assertThat(compilation).hadErrorCount(2);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("dev.kolacek.generator.test.NoToStringIdentifierClass.Id has none");
+        CompilationSubject.assertThat(compilation).hadErrorContaining("org.identityconnectors.common.security.GuardedString has none");
+    }
+
+    @Test
+    public void uuidIdentifierWithConnectorAttribute() {
+        Compilation compilation = compileFailing("UuidAttributeClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Unsupported type 'java.util.UUID'");
+    }
+
+    @Test
+    public void processorWithoutConnIdOnTheClasspath() throws Exception {
+        // Only codegen-core: the generated code can't compile, but the processor must not crash
+        File codegenCore = new File(ConnectorModel.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        Compilation compilation = Compiler.javac()
+                .withProcessors(new MidPointModelProcessor())
+                .withClasspath(List.of(codegenCore))
+                .compile(JavaFileObjects.forResource("CustomPackageClass.java"));
+
+        CompilationSubject.assertThat(compilation).failed();
+        CompilationSubject.assertThat(compilation).hadErrorContaining("package org.identityconnectors.framework.common.objects does not exist");
+        Assertions.assertTrue(compilation.errors().stream().noneMatch(error -> error.getMessage(null).contains("threw an uncaught exception")));
     }
 
     @Test

@@ -30,6 +30,7 @@ import dev.kolacek.midpoint.codegen.processor.generator.meta.FieldMeta;
 import dev.kolacek.midpoint.codegen.processor.generator.meta.ObjectClassMeta;
 import org.identityconnectors.common.security.GuardedByteArray;
 import org.identityconnectors.common.security.GuardedString;
+import org.identityconnectors.framework.common.objects.Attribute;
 import org.identityconnectors.framework.common.objects.Name;
 import org.identityconnectors.framework.common.objects.ObjectClass;
 import org.identityconnectors.framework.common.objects.Uid;
@@ -230,8 +231,9 @@ public class ConnectorModelPreprocessor {
 
         boolean isSupported = isSupported(typeName);
         // A @UidField or @NameField of another type, such as UUID, still is the uid or name through its String form,
-        // it is only left out as a regular attribute
-        if (!isSupported && !fieldMeta.isUidField() && !fieldMeta.isNameField()) {
+        // it is only left out as a regular attribute, unless @ConnectorAttribute asks for one
+        boolean identifierOnly = (fieldMeta.isUidField() || fieldMeta.isNameField()) && fieldElement.getAnnotation(ConnectorAttribute.class) == null;
+        if (!isSupported && !identifierOnly) {
             reportUnsupported(typeName, typeSource, unsupportedTypePolicy);
         }
 
@@ -328,20 +330,41 @@ public class ConnectorModelPreprocessor {
             // Arrays (byte[] included) and collections can't be turned into a String uid or name
             if (holdsManyValues(type)) {
                 messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must hold a single value, not an array or collection");
-            }
-            if (typeUtils.isSameType(type, erasureOf(Uid.class)) || typeUtils.isSameType(type, erasureOf(Name.class))) {
-                // The generator passes the String value to setUid/setName; a Uid or Name would be printed by toString
-                messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must return the value, not a ConnId Uid or Name, for example its String value");
-            }
-            if (isAnyOptional(type)) {
+            } else if (isAnyOptional(type)) {
                 // ConnId needs a uid and a name on every object, so an empty value could only fail at runtime
                 messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must not be Optional, every connector object needs a uid and a name");
+            } else if (isConnIdAttribute(type)) {
+                // The generator passes a String to setUid/setName; a Uid or Name would be printed by its toString
+                messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must return the value, not a ConnId Attribute such as Uid or Name, for example its String value");
+            } else if (!hasOwnToString(type)) {
+                // Object.toString would give a different uid or name for each instance
+                messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must return a value with its own toString(), %s has none", typeUtils.erasure(type));
             }
         }
     }
 
     private boolean holdsManyValues(TypeMirror type) {
         return type.getKind() == TypeKind.ARRAY || typeUtils.isAssignable(typeUtils.erasure(type), erasureOf(Iterable.class));
+    }
+
+    private boolean isConnIdAttribute(TypeMirror type) {
+        // Null when ConnId isn't on the compile classpath, where the generated code can't compile anyway
+        TypeElement attribute = elementUtils.getTypeElement(Attribute.class.getCanonicalName());
+        return attribute != null && typeUtils.isAssignable(typeUtils.erasure(type), typeUtils.erasure(attribute.asType()));
+    }
+
+    /**
+     * Whether the type's {@code toString()} is its own rather than Object's identity hash, so that it can stand for a
+     * uid or name. A type variable counts as its bound.
+     */
+    private boolean hasOwnToString(TypeMirror type) {
+        if (type.getKind().isPrimitive()) {
+            return true;
+        }
+        return typeUtils.asElement(typeUtils.erasure(type)) instanceof TypeElement typeElement
+                && ElementFilter.methodsIn(elementUtils.getAllMembers(typeElement)).stream()
+                .anyMatch(method -> method.getSimpleName().contentEquals("toString") && method.getParameters().isEmpty()
+                        && !((TypeElement) method.getEnclosingElement()).getQualifiedName().contentEquals(Object.class.getCanonicalName()));
     }
 
     private TypeMirror erasureOf(Class<?> type) {

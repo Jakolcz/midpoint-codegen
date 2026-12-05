@@ -154,8 +154,10 @@ public class ConnectorObjectBuilderGenerator {
     }
 
     /**
-     * ConnId only accepts a String here, so other getter types are converted to String. A getter returning a ConnId
-     * Uid or Name is a compile error, reported by the preprocessor.
+     * The generated code passes a String to setUid/setName, converting other getter types: an enum with its
+     * {@code @EnumAttribute} method, anything else with {@code String.valueOf} or {@code toString}. A getter returning a
+     * ConnId Uid or Name is a compile error reported by the preprocessor; to set a Uid with a revision, the connector
+     * calls setUid on the returned builder.
      */
     private CodeBlock identifierValue(FieldMeta field) {
         ExecutableElement getter = field.getGetter().orElseThrow();
