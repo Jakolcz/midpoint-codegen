@@ -78,8 +78,7 @@ public class ConnectorModelPreprocessor {
 
     private static final Map<String, ObjectClassMeta> OBJECT_CLASS_MAP = Map.of(
             ObjectClass.ACCOUNT_NAME, ObjectClassMeta.ACCOUNT,
-            ObjectClass.GROUP_NAME, ObjectClassMeta.GROUP,
-            ObjectClass.ALL_NAME, ObjectClassMeta.ALL
+            ObjectClass.GROUP_NAME, ObjectClassMeta.GROUP
     );
 
     private final Elements elementUtils;
@@ -465,7 +464,13 @@ public class ConnectorModelPreprocessor {
 
         String generatedPackageName = annotation.packageName().isBlank() ? classMeta.getPackageName() : annotation.packageName();
         classMeta.setGeneratedPackageName(generatedPackageName);
-        classMeta.setObjectClassMeta(OBJECT_CLASS_MAP.getOrDefault(annotation.objectClassType(), new ObjectClassMeta(annotation.objectClassType())));
+        String objectClassType = annotation.objectClassType();
+        // ConnectorObjectBuilder.setObjectClass rejects __ALL__ in any case, it is only a search wildcard
+        if (objectClassType.isBlank() || ObjectClass.ALL_NAME.equalsIgnoreCase(objectClassType)) {
+            messagingService.error(classElement, "objectClassType '%s' is not a concrete object class, use %s, %s or a custom name",
+                    objectClassType, ObjectClass.ACCOUNT_NAME, ObjectClass.GROUP_NAME);
+        }
+        classMeta.setObjectClassMeta(OBJECT_CLASS_MAP.getOrDefault(objectClassType, new ObjectClassMeta(objectClassType)));
 
         return classMeta;
     }

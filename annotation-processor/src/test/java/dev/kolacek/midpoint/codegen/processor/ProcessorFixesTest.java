@@ -423,6 +423,20 @@ public class ProcessorFixesTest {
         CompilationSubject.assertThat(compilation).hadErrorContaining("Enum OtherPackageKind has no accessible method code() returning String");
     }
 
+    @Test
+    public void allObjectClassIsRejected() {
+        Compilation compilation = compileFailing("AllObjectClassClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("objectClassType '__all__' is not a concrete object class");
+    }
+
+    @Test
+    public void blankObjectClassIsRejected() {
+        Compilation compilation = compileFailing("BlankObjectClassClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("objectClassType ' ' is not a concrete object class");
+    }
+
     private static void assertAttributeInfo(ObjectClassInfo info, String name, Class<?> type, boolean multivalued) {
         AttributeInfo attributeInfo = attributeInfo(info, name);
         Assertions.assertEquals(type, attributeInfo.getType(), name);
