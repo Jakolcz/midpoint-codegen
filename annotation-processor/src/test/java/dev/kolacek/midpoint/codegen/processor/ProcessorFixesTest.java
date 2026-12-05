@@ -325,6 +325,104 @@ public class ProcessorFixesTest {
         CompilationSubject.assertThat(compilation).hadErrorContaining("Kind must be public");
     }
 
+    @Test
+    public void getterTypeDecides() throws Exception {
+        Compilation compilation = compileAndRecompile("GetterTypeClass.java");
+        CompilationSubject.assertThat(compilation).hadWarningCount(1);
+        CompilationSubject.assertThat(compilation).hadWarningContaining("@EnumAttribute is ignored, getter getStatus() doesn't return an enum");
+        ClassLoader loader = classLoader(compilation);
+        Class<?> model = loader.loadClass("dev.kolacek.generator.test.GetterTypeClass");
+        Class<?> builders = loader.loadClass("dev.kolacek.generator.test.GetterTypeClassBuilders");
+
+        ObjectClassInfo info = ((ObjectClassInfoBuilder) builders.getMethod("objectClassInfoBuilder").invoke(null)).build();
+        assertAttributeInfo(info, "status", String.class, false);
+        assertAttributeInfo(info, "level", String.class, false);
+        assertAttributeInfo(info, "roles", String.class, true);
+
+        ConnectorObject object = ((ConnectorObjectBuilder) builders.getMethod("connectorObjectBuilder", model)
+                .invoke(null, model.getConstructor().newInstance())).build();
+        Assertions.assertEquals("id-1", object.getUid().getUidValue());
+        // An enum field read through a String getter, and a String field read through an enum getter
+        Assertions.assertEquals(List.of("active"), object.getAttributeByName("status").getValue());
+        Assertions.assertEquals(List.of("HIGH"), object.getAttributeByName("level").getValue());
+        Assertions.assertEquals(List.of("admin", "user"), object.getAttributeByName("roles").getValue());
+    }
+
+    @Test
+    public void unsupportedGetterTypeIsReportedOnTheGetter() {
+        Compilation compilation = compileFailing("GetterTypeErrorClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Unsupported type 'java.util.Date'")
+                .inFile(JavaFileObjects.forResource("GetterTypeErrorClass.java"))
+                .onLine(41);
+        CompilationSubject.assertThat(compilation).hadWarningContaining("Expected getter name: 'getFoo'");
+    }
+
+    @Test
+    public void duplicateAttributeName() {
+        JavaFileObject source = JavaFileObjects.forResource("DuplicateNameClass.java");
+        Compilation compilation = Compiler.javac()
+                .withProcessors(new MidPointModelProcessor())
+                .compile(source);
+
+        CompilationSubject.assertThat(compilation).failed();
+        CompilationSubject.assertThat(compilation).hadErrorCount(3);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Attribute name 'mail' is already used by field mail")
+                .inFile(source).onLine(35);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Attribute name 'MAIL' is already used by field mail")
+                .inFile(source).onLine(37);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Attribute name '__uid__' is ConnId's uid or name")
+                .inFile(source).onLine(39);
+    }
+
+    @Test
+    public void missingEnumMethod() {
+        Compilation compilation = compileFailing("EnumMethodMissingClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Enum Kind has no accessible method getCod() returning String");
+    }
+
+    @Test
+    public void enumMethodNotReturningString() {
+        Compilation compilation = compileFailing("EnumMethodNotStringClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Enum Kind has no accessible method getCode() returning String");
+    }
+
+    @Test
+    public void rawListAndEnumAreUnsupported() {
+        Compilation compilation = Compiler.javac()
+                .withProcessors(new MidPointModelProcessor())
+                .compile(JavaFileObjects.forResource("RawTypesClass.java"));
+
+        CompilationSubject.assertThat(compilation).failed();
+        CompilationSubject.assertThat(compilation).hadErrorCount(2);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Unsupported type 'java.util.List'");
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Unsupported type 'java.lang.Enum'");
+        // The message lists only what ConnId accepts
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Supported types are [boolean, byte, byte[], char, double, float, int, "
+                + "java.lang.Boolean, java.lang.Byte, java.lang.Character, java.lang.Double, java.lang.Float, java.lang.Integer, "
+                + "java.lang.Long, java.lang.String, java.math.BigDecimal, java.math.BigInteger, java.time.ZonedDateTime, long, "
+                + "org.identityconnectors.common.security.GuardedByteArray, org.identityconnectors.common.security.GuardedString], "
+                + "single enums (as String), and arrays (except char[]) or collections of the listed types");
+    }
+
+    @Test
+    public void enumMethodFromGenericInterface() {
+        compileAndRecompile("EnumMethodGenericClass.java");
+    }
+
+    @Test
+    public void enumMethodNotAccessibleFromAnotherPackage() {
+        Compilation compilation = Compiler.javac()
+                .withProcessors(new MidPointModelProcessor())
+                .compile(JavaFileObjects.forResource("EnumOtherPackageClass.java"), JavaFileObjects.forResource("OtherPackageKind.java"));
+
+        CompilationSubject.assertThat(compilation).failed();
+        CompilationSubject.assertThat(compilation).hadErrorCount(1);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Enum OtherPackageKind has no accessible method code() returning String");
+    }
+
     private static void assertAttributeInfo(ObjectClassInfo info, String name, Class<?> type, boolean multivalued) {
         AttributeInfo attributeInfo = attributeInfo(info, name);
         Assertions.assertEquals(type, attributeInfo.getType(), name);

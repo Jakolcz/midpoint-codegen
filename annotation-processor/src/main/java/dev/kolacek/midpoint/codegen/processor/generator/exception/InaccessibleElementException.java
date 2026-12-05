@@ -19,7 +19,8 @@ package dev.kolacek.midpoint.codegen.processor.generator.exception;
 import javax.lang.model.element.Element;
 
 /**
- * The model class or one of its getters can't be accessed from the generated class.
+ * Something the generated class calls can't be accessed from it: the model class, a getter, an enum, or an enum's
+ * {@code @EnumAttribute} method, which may also be missing.
  */
 public class InaccessibleElementException extends RuntimeException {
 

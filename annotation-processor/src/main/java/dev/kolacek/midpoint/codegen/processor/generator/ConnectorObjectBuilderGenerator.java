@@ -91,7 +91,7 @@ public class ConnectorObjectBuilderGenerator {
 
         for (FieldMeta fieldMeta : classMeta.getFields()) {
             Optional<ExecutableElement> getter = fieldMeta.getGetter();
-            if (!fieldMeta.isSupported() || getter.isEmpty()) {
+            if (!fieldMeta.isGenerated()) {
                 // Skip unsupported fields and fields without a getter, which would never get a value.
                 // Error handling based on unsupportedTypePolicy and missingGetterPolicy is done in the preprocessor.
                 continue;
