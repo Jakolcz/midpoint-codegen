@@ -342,6 +342,15 @@ public class ProcessorFixesTest {
         Assertions.assertEquals(List.of("HIGH"), object.getAttributeByName("level").getValue());
     }
 
+    @Test
+    public void duplicateAttributeName() {
+        Compilation compilation = compileFailing("DuplicateNameClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Attribute name 'mail' is already used")
+                .inFile(JavaFileObjects.forResource("DuplicateNameClass.java"))
+                .onLine(32);
+    }
+
     private static void assertAttributeInfo(ObjectClassInfo info, String name, Class<?> type, boolean multivalued) {
         AttributeInfo attributeInfo = attributeInfo(info, name);
         Assertions.assertEquals(type, attributeInfo.getType(), name);

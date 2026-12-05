@@ -43,6 +43,7 @@ import javax.lang.model.util.Types;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.ZonedDateTime;
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -104,6 +105,7 @@ public class ConnectorModelPreprocessor {
     public List<FieldMeta> prepareFieldMetas(TypeElement classElement) {
         ConnectorModel annotation = classElement.getAnnotation(ConnectorModel.class);
         List<FieldMeta> fieldMetas = new LinkedList<>();
+        Set<String> attributeNames = new HashSet<>();
 
         for (Element element : classElement.getEnclosedElements()) {
             // Static fields such as serialVersionUID aren't attributes
@@ -117,6 +119,10 @@ public class ConnectorModelPreprocessor {
 
             VariableElement fieldElement = (VariableElement) element;
             FieldMeta fieldMeta = prepareFieldMeta(fieldElement, annotation);
+            if (!attributeNames.add(fieldMeta.getName())) {
+                // ConnId rejects a schema with two attributes of the same name
+                messagingService.error(fieldElement, "Attribute name '%s' is already used by another field", fieldMeta.getName());
+            }
             fieldMetas.add(fieldMeta);
         }
 
