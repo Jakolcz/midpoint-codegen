@@ -25,7 +25,6 @@ public class ObjectClassMeta {
 
     public static ObjectClassMeta ACCOUNT = new ObjectClassMeta(true, "ACCOUNT");
     public static ObjectClassMeta GROUP = new ObjectClassMeta(true, "GROUP");
-    public static ObjectClassMeta ALL = new ObjectClassMeta(true, "ALL");
 
     private boolean fromConnId;
     private String objectClassName;
@@ -36,7 +35,6 @@ public class ObjectClassMeta {
      * @param objectClassName the name of the object class
      * @see ObjectClassMeta#ACCOUNT
      * @see ObjectClassMeta#GROUP
-     * @see ObjectClassMeta#ALL
      */
     public ObjectClassMeta(String objectClassName) {
         this(false, objectClassName);

@@ -20,6 +20,9 @@ import com.palantir.javapoet.ClassName;
 import com.palantir.javapoet.CodeBlock;
 import com.palantir.javapoet.MethodSpec;
 import com.palantir.javapoet.ParameterSpec;
+import com.palantir.javapoet.ParameterizedTypeName;
+import com.palantir.javapoet.TypeName;
+import com.palantir.javapoet.WildcardTypeName;
 import dev.kolacek.midpoint.codegen.processor.generator.ConnectorObjectBuilderGenerator;
 import dev.kolacek.midpoint.codegen.processor.generator.meta.FieldMeta;
 
@@ -27,32 +30,52 @@ import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.type.ArrayType;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 
 public final class PoetUtil {
     private PoetUtil() {
     }
 
+    /**
+     * The getter is called once. Its enum type can be named, the preprocessor checks it is accessible.
+     */
     public static CodeBlock addEnumAttributeBlock(FieldMeta fieldMeta, ExecutableElement getter) {
+        String value = fieldMeta.getFieldElement().getSimpleName() + "Value";
         return CodeBlock.builder()
-                .beginControlFlow("if ($L.$L() != null)", ConnectorObjectBuilderGenerator.PARAM_CONNECTOR_BUILDER, getter.getSimpleName())
-                .addStatement("$L.addAttribute($S, $L.$L().$L())",
-                        ConnectorObjectBuilderGenerator.BUILDER_NAME,
-                        fieldMeta.getName(),
-                        ConnectorObjectBuilderGenerator.PARAM_CONNECTOR_BUILDER,
-                        getter.getSimpleName(),
+                .addStatement("$T $L = $L.$L()", getter.getReturnType(), value, ConnectorObjectBuilderGenerator.PARAM_CONNECTOR_BUILDER, getter.getSimpleName())
+                .beginControlFlow("if ($L != null)", value)
+                .addStatement("$L.addAttribute($S, $L.$L())", ConnectorObjectBuilderGenerator.BUILDER_NAME, fieldMeta.getName(), value,
                         fieldMeta.getEnumMeta().get().getToStringMethod())
                 .endControlFlow()
                 .build();
     }
 
+    /**
+     * A null value adds no attribute, like an empty Optional: ConnId would store it as {@code [null]}, which it
+     * rejects for attributes such as {@code __PASSWORD__}. A primitive can't be null, so it is added as it is.
+     */
     public static CodeBlock addAttributeBlock(FieldMeta fieldMeta, ExecutableElement getter) {
+        if (getter.getReturnType().getKind().isPrimitive()) {
+            return CodeBlock.builder()
+                    .addStatement("$L.addAttribute($S, $L.$L())",
+                            ConnectorObjectBuilderGenerator.BUILDER_NAME,
+                            fieldMeta.getName(),
+                            ConnectorObjectBuilderGenerator.PARAM_CONNECTOR_BUILDER,
+                            getter.getSimpleName())
+                    .build();
+        }
+        String value = fieldMeta.getFieldElement().getSimpleName() + "Value";
+        // Not the getter's type, which may not be accessible from the generated package (a private collection class,
+        // say). Collection<?> and Object pick the same addAttribute overloads as the getter's type did.
+        TypeName localType = fieldMeta.isMultivalued()
+                ? ParameterizedTypeName.get(ClassName.get(Collection.class), WildcardTypeName.subtypeOf(Object.class))
+                : ClassName.get(Object.class);
         return CodeBlock.builder()
-                .addStatement("$L.addAttribute($S, $L.$L())",
-                        ConnectorObjectBuilderGenerator.BUILDER_NAME,
-                        fieldMeta.getName(),
-                        ConnectorObjectBuilderGenerator.PARAM_CONNECTOR_BUILDER,
-                        getter.getSimpleName())
+                .addStatement("$T $L = $L.$L()", localType, value, ConnectorObjectBuilderGenerator.PARAM_CONNECTOR_BUILDER, getter.getSimpleName())
+                .beginControlFlow("if ($L != null)", value)
+                .addStatement("$L.addAttribute($S, $L)", ConnectorObjectBuilderGenerator.BUILDER_NAME, fieldMeta.getName(), value)
+                .endControlFlow()
                 .build();
     }
 
@@ -75,7 +98,8 @@ public final class PoetUtil {
 
     /**
      * Passing an array to {@code addAttribute(String, Object...)} breaks for primitive arrays (one value of type int[])
-     * and makes javac warn for object arrays, so the elements are copied into a list, which also boxes them.
+     * and makes javac warn for object arrays, so the elements are copied into a list, which also boxes them. A null
+     * array adds no attribute, like a null value in {@link #addAttributeBlock}.
      */
     public static CodeBlock addArrayAttributeBlock(FieldMeta fieldMeta, ExecutableElement getter) {
         String fieldName = fieldMeta.getFieldElement().getSimpleName().toString();
@@ -84,13 +108,13 @@ public final class PoetUtil {
         return CodeBlock.builder()
                 // The getter is called once, and the loop uses its element type, which may differ from the field's
                 .addStatement("$T $L = $L.$L()", getter.getReturnType(), array, ConnectorObjectBuilderGenerator.PARAM_CONNECTOR_BUILDER, getter.getSimpleName())
-                .addStatement("$T<$T> $L = new $T<>()", List.class, Object.class, values, ArrayList.class)
                 .beginControlFlow("if ($L != null)", array)
+                .addStatement("$T<$T> $L = new $T<>()", List.class, Object.class, values, ArrayList.class)
                 .beginControlFlow("for ($T value : $L)", ((ArrayType) getter.getReturnType()).getComponentType(), array)
                 .addStatement("$L.add(value)", values)
                 .endControlFlow()
-                .endControlFlow()
                 .addStatement("$L.addAttribute($S, $L)", ConnectorObjectBuilderGenerator.BUILDER_NAME, fieldMeta.getName(), values)
+                .endControlFlow()
                 .build();
     }
 

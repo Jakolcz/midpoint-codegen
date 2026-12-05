@@ -21,12 +21,14 @@ import com.google.testing.compile.CompilationSubject;
 import com.google.testing.compile.Compiler;
 import com.google.common.truth.StringSubject;
 import com.google.testing.compile.JavaFileObjects;
+import dev.kolacek.midpoint.codegen.annotation.ConnectorModel;
 import org.identityconnectors.framework.common.objects.*;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import javax.tools.JavaFileObject;
 import javax.tools.StandardLocation;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -185,12 +187,15 @@ public class ProcessorFixesTest {
         Assertions.assertEquals(ObjectClass.ACCOUNT, object.getObjectClass());
         Assertions.assertEquals("id-1", object.getUid().getUidValue());
         Assertions.assertEquals("id-1", object.getName().getNameValue());
-        // Every attribute in the schema got a non-null value, except the guarded ones the fixture leaves null
+        // Every attribute in the schema got a non-null value, except the guarded ones the fixture leaves null, which
+        // are left out
         for (AttributeInfo attributeInfo : info.getAttributeInfo()) {
             String name = attributeInfo.getName();
             Attribute attribute = object.getAttributeByName(name);
-            Assertions.assertNotNull(attribute, name);
-            if (!name.startsWith("guarded")) {
+            if (name.startsWith("guarded")) {
+                Assertions.assertNull(attribute, name);
+            } else {
+                Assertions.assertNotNull(attribute, name);
                 Assertions.assertTrue(attribute.getValue() != null && attribute.getValue().stream().anyMatch(Objects::nonNull), name);
             }
         }
@@ -207,8 +212,6 @@ public class ProcessorFixesTest {
         Assertions.assertEquals(List.of((byte) 7, (byte) 8), object.getAttributeByName("boxedByteArray").getValue());
         // A getter whose element type differs from the field's keeps its null elements
         Assertions.assertEquals(Arrays.asList(5, null), object.getAttributeByName("codes").getValue());
-        // A null array gives an attribute with no values
-        Assertions.assertEquals(List.of(), object.getAttributeByName("guardedStrings").getValue());
 
         // byte[][] is a multivalued binary attribute
         assertAttributeInfo(info, "byteArrays", byte[].class, true);
@@ -421,6 +424,140 @@ public class ProcessorFixesTest {
         CompilationSubject.assertThat(compilation).failed();
         CompilationSubject.assertThat(compilation).hadErrorCount(1);
         CompilationSubject.assertThat(compilation).hadErrorContaining("Enum OtherPackageKind has no accessible method code() returning String");
+    }
+
+    @Test
+    public void allObjectClassIsRejected() {
+        Compilation compilation = compileFailing("AllObjectClassClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("objectClassType '__all__' is not a concrete object class");
+    }
+
+    @Test
+    public void groupObjectClass() throws Exception {
+        ClassLoader loader = classLoader(compileAndRecompile("GroupObjectClassClass.java"));
+        Class<?> model = loader.loadClass("dev.kolacek.generator.test.GroupObjectClassClass");
+        Class<?> builders = loader.loadClass("dev.kolacek.generator.test.GroupObjectClassClassBuilders");
+
+        ObjectClassInfo info = ((ObjectClassInfoBuilder) builders.getMethod("objectClassInfoBuilder").invoke(null)).build();
+        ConnectorObject object = ((ConnectorObjectBuilder) builders.getMethod("connectorObjectBuilder", model)
+                .invoke(null, model.getConstructor().newInstance())).build();
+
+        Assertions.assertEquals(ObjectClass.GROUP_NAME, info.getType());
+        Assertions.assertEquals(ObjectClass.GROUP, object.getObjectClass());
+    }
+
+    @Test
+    public void blankObjectClassIsRejected() {
+        Compilation compilation = compileFailing("BlankObjectClassClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("objectClassType ' ' is not a concrete object class");
+    }
+
+    @Test
+    public void privateCollectionClass() throws Exception {
+        ClassLoader loader = classLoader(compileAndRecompile("PrivateCollectionClass.java"));
+        Class<?> model = loader.loadClass("dev.kolacek.generator.test.PrivateCollectionClass");
+        Class<?> builders = loader.loadClass("dev.kolacek.generator.test.PrivateCollectionClassBuilders");
+
+        ConnectorObject object = ((ConnectorObjectBuilder) builders.getMethod("connectorObjectBuilder", model)
+                .invoke(null, model.getConstructor().newInstance())).build();
+        Assertions.assertEquals(List.of("a", "b"), object.getAttributeByName("names").getValue());
+    }
+
+    @Test
+    public void nullValuesAddNoAttribute() throws Exception {
+        ClassLoader loader = classLoader(compileAndRecompile("NullValuesClass.java"));
+        Class<?> model = loader.loadClass("dev.kolacek.generator.test.NullValuesClass");
+        Class<?> builders = loader.loadClass("dev.kolacek.generator.test.NullValuesClassBuilders");
+
+        ObjectClassInfo info = ((ObjectClassInfoBuilder) builders.getMethod("objectClassInfoBuilder").invoke(null)).build();
+        // Building it must not throw, a null __PASSWORD__ included
+        ConnectorObject object = ((ConnectorObjectBuilder) builders.getMethod("connectorObjectBuilder", model)
+                .invoke(null, model.getConstructor().newInstance())).build();
+
+        Assertions.assertEquals(List.of(0), object.getAttributeByName("count").getValue());
+        Assertions.assertEquals(List.of("id-1"), object.getAttributeByName("id").getValue());
+        for (AttributeInfo attributeInfo : info.getAttributeInfo()) {
+            String name = attributeInfo.getName();
+            if (!List.of("count", "id", Name.NAME).contains(name)) {
+                Assertions.assertNull(object.getAttributeByName(name), name);
+            }
+        }
+    }
+
+    @Test
+    public void uidGetterReturningConnIdUid() {
+        Compilation compilation = compileFailing("UidTypeClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("must return the value, not a ConnId Attribute such as Uid or Name");
+    }
+
+    @Test
+    public void identifierGettersReturningConnIdAttributes() {
+        JavaFileObject source = JavaFileObjects.forResource("NameTypeClass.java");
+        Compilation compilation = Compiler.javac()
+                .withProcessors(new MidPointModelProcessor())
+                .compile(source);
+
+        CompilationSubject.assertThat(compilation).failed();
+        CompilationSubject.assertThat(compilation).hadErrorCount(2);
+        // The type variable bounded by Uid, and the Name
+        CompilationSubject.assertThat(compilation).hadErrorContaining("not a ConnId Attribute such as Uid or Name").inFile(source).onLine(32);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("not a ConnId Attribute such as Uid or Name").inFile(source).onLine(34);
+    }
+
+    @Test
+    public void identifiersWithoutOwnToString() {
+        JavaFileObject source = JavaFileObjects.forResource("NoToStringIdentifierClass.java");
+        Compilation compilation = Compiler.javac()
+                .withProcessors(new MidPointModelProcessor())
+                .compile(source);
+
+        CompilationSubject.assertThat(compilation).failed();
+        CompilationSubject.assertThat(compilation).hadErrorCount(2);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("dev.kolacek.generator.test.NoToStringIdentifierClass.Id has none");
+        CompilationSubject.assertThat(compilation).hadErrorContaining("org.identityconnectors.common.security.GuardedString has none");
+    }
+
+    @Test
+    public void uuidIdentifierWithConnectorAttribute() {
+        Compilation compilation = compileFailing("UuidAttributeClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Unsupported type 'java.util.UUID'");
+    }
+
+    @Test
+    public void processorWithoutConnIdOnTheClasspath() throws Exception {
+        // Only codegen-core: the generated code can't compile, but the processor must not crash
+        File codegenCore = new File(ConnectorModel.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        Compilation compilation = Compiler.javac()
+                .withProcessors(new MidPointModelProcessor())
+                .withClasspath(List.of(codegenCore))
+                .compile(JavaFileObjects.forResource("CustomPackageClass.java"));
+
+        CompilationSubject.assertThat(compilation).failed();
+        CompilationSubject.assertThat(compilation).hadErrorContaining("package org.identityconnectors.framework.common.objects does not exist");
+        Assertions.assertTrue(compilation.errors().stream().noneMatch(error -> error.getMessage(null).contains("threw an uncaught exception")));
+    }
+
+    @Test
+    public void uuidIdentifier() throws Exception {
+        Compilation compilation = compileAndRecompile("UuidIdentifierClass.java");
+        CompilationSubject.assertThat(compilation).hadWarningCount(0);
+        ClassLoader loader = classLoader(compilation);
+        Class<?> model = loader.loadClass("dev.kolacek.generator.test.UuidIdentifierClass");
+        Class<?> builders = loader.loadClass("dev.kolacek.generator.test.UuidIdentifierClassBuilders");
+
+        ObjectClassInfo info = ((ObjectClassInfoBuilder) builders.getMethod("objectClassInfoBuilder").invoke(null)).build();
+        ConnectorObject object = ((ConnectorObjectBuilder) builders.getMethod("connectorObjectBuilder", model)
+                .invoke(null, model.getConstructor().newInstance())).build();
+
+        Assertions.assertEquals("00000000-0000-0000-0000-000000000001", object.getUid().getUidValue());
+        Assertions.assertEquals("00000000-0000-0000-0000-000000000001", object.getName().getNameValue());
+        // Only the uid and name, not a regular "id" attribute of an unsupported type
+        Assertions.assertNull(object.getAttributeByName("id"));
+        Assertions.assertTrue(info.getAttributeInfo().stream().noneMatch(attributeInfo -> attributeInfo.getName().equals("id")));
     }
 
     private static void assertAttributeInfo(ObjectClassInfo info, String name, Class<?> type, boolean multivalued) {

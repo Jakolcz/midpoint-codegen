@@ -30,6 +30,7 @@ import dev.kolacek.midpoint.codegen.processor.generator.meta.FieldMeta;
 import dev.kolacek.midpoint.codegen.processor.generator.meta.ObjectClassMeta;
 import org.identityconnectors.common.security.GuardedByteArray;
 import org.identityconnectors.common.security.GuardedString;
+import org.identityconnectors.framework.common.objects.Attribute;
 import org.identityconnectors.framework.common.objects.Name;
 import org.identityconnectors.framework.common.objects.ObjectClass;
 import org.identityconnectors.framework.common.objects.Uid;
@@ -50,6 +51,7 @@ import java.time.ZonedDateTime;
 import java.util.Collection;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
@@ -78,8 +80,7 @@ public class ConnectorModelPreprocessor {
 
     private static final Map<String, ObjectClassMeta> OBJECT_CLASS_MAP = Map.of(
             ObjectClass.ACCOUNT_NAME, ObjectClassMeta.ACCOUNT,
-            ObjectClass.GROUP_NAME, ObjectClassMeta.GROUP,
-            ObjectClass.ALL_NAME, ObjectClassMeta.ALL
+            ObjectClass.GROUP_NAME, ObjectClassMeta.GROUP
     );
 
     private final Elements elementUtils;
@@ -169,9 +170,9 @@ public class ConnectorModelPreprocessor {
             fieldMeta.setGetter(getterElement);
         }
 
-        handleTypeInfo(fieldMeta, fieldElement, annotation.unsupportedTypePolicy());
         fieldMeta.setUidField(fieldElement.getAnnotation(UidField.class) != null);
         fieldMeta.setNameField(fieldElement.getAnnotation(NameField.class) != null);
+        handleTypeInfo(fieldMeta, fieldElement, annotation.unsupportedTypePolicy());
 
         return fieldMeta;
     }
@@ -229,7 +230,10 @@ public class ConnectorModelPreprocessor {
         }
 
         boolean isSupported = isSupported(typeName);
-        if (!isSupported) {
+        // A @UidField or @NameField of another type, such as UUID, still is the uid or name through its String form,
+        // it is only left out as a regular attribute, unless @ConnectorAttribute asks for one
+        boolean identifierOnly = (fieldMeta.isUidField() || fieldMeta.isNameField()) && fieldElement.getAnnotation(ConnectorAttribute.class) == null;
+        if (!isSupported && !identifierOnly) {
             reportUnsupported(typeName, typeSource, unsupportedTypePolicy);
         }
 
@@ -326,16 +330,41 @@ public class ConnectorModelPreprocessor {
             // Arrays (byte[] included) and collections can't be turned into a String uid or name
             if (holdsManyValues(type)) {
                 messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must hold a single value, not an array or collection");
-            }
-            if (isAnyOptional(type)) {
+            } else if (isAnyOptional(type)) {
                 // ConnId needs a uid and a name on every object, so an empty value could only fail at runtime
                 messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must not be Optional, every connector object needs a uid and a name");
+            } else if (isConnIdAttribute(type)) {
+                // The generator passes a String to setUid/setName; a Uid or Name would be printed by its toString
+                messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must return the value, not a ConnId Attribute such as Uid or Name, for example its String value");
+            } else if (!hasOwnToString(type)) {
+                // Object.toString would give a different uid or name for each instance
+                messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must return a value with its own toString(), %s has none", typeUtils.erasure(type));
             }
         }
     }
 
     private boolean holdsManyValues(TypeMirror type) {
         return type.getKind() == TypeKind.ARRAY || typeUtils.isAssignable(typeUtils.erasure(type), erasureOf(Iterable.class));
+    }
+
+    private boolean isConnIdAttribute(TypeMirror type) {
+        // Null when ConnId isn't on the compile classpath, where the generated code can't compile anyway
+        TypeElement attribute = elementUtils.getTypeElement(Attribute.class.getCanonicalName());
+        return attribute != null && typeUtils.isAssignable(typeUtils.erasure(type), typeUtils.erasure(attribute.asType()));
+    }
+
+    /**
+     * Whether the type's {@code toString()} is its own rather than Object's identity hash, so that it can stand for a
+     * uid or name. A type variable counts as its bound.
+     */
+    private boolean hasOwnToString(TypeMirror type) {
+        if (type.getKind().isPrimitive()) {
+            return true;
+        }
+        return typeUtils.asElement(typeUtils.erasure(type)) instanceof TypeElement typeElement
+                && ElementFilter.methodsIn(elementUtils.getAllMembers(typeElement)).stream()
+                .anyMatch(method -> method.getSimpleName().contentEquals("toString") && method.getParameters().isEmpty()
+                        && !((TypeElement) method.getEnclosingElement()).getQualifiedName().contentEquals(Object.class.getCanonicalName()));
     }
 
     private TypeMirror erasureOf(Class<?> type) {
@@ -465,7 +494,14 @@ public class ConnectorModelPreprocessor {
 
         String generatedPackageName = annotation.packageName().isBlank() ? classMeta.getPackageName() : annotation.packageName();
         classMeta.setGeneratedPackageName(generatedPackageName);
-        classMeta.setObjectClassMeta(OBJECT_CLASS_MAP.getOrDefault(annotation.objectClassType(), new ObjectClassMeta(annotation.objectClassType())));
+        String objectClassType = annotation.objectClassType();
+        // ConnectorObjectBuilder.setObjectClass rejects __ALL__ in any case, it is only a search wildcard
+        if (objectClassType.isBlank() || ObjectClass.ALL_NAME.equalsIgnoreCase(objectClassType)) {
+            messagingService.error(classElement, "objectClassType '%s' is not a concrete object class, use %s, %s or a custom name",
+                    objectClassType, ObjectClass.ACCOUNT_NAME, ObjectClass.GROUP_NAME);
+        }
+        // ConnId compares object class names ignoring case, so __group__ is ObjectClass.GROUP too
+        classMeta.setObjectClassMeta(OBJECT_CLASS_MAP.getOrDefault(objectClassType.toUpperCase(Locale.ROOT), new ObjectClassMeta(objectClassType)));
 
         return classMeta;
     }
