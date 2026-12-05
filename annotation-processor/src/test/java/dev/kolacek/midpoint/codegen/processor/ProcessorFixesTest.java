@@ -19,13 +19,20 @@ package dev.kolacek.midpoint.codegen.processor;
 import com.google.testing.compile.Compilation;
 import com.google.testing.compile.CompilationSubject;
 import com.google.testing.compile.Compiler;
+import com.google.common.truth.StringSubject;
 import com.google.testing.compile.JavaFileObjects;
+import org.identityconnectors.framework.common.objects.*;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import javax.tools.JavaFileObject;
+import javax.tools.StandardLocation;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 public class ProcessorFixesTest {
 
@@ -109,6 +116,133 @@ public class ProcessorFixesTest {
                 .generatedSourceFile("dev.kolacek.generator.test.StaticFieldClassBuilders")
                 .contentsAsUtf8String()
                 .doesNotContain("serialVersionUID");
+    }
+
+    @Test
+    public void ignorePolicies() {
+        Compilation compilation = compileAndRecompile("IgnorePolicyClass.java");
+
+        CompilationSubject.assertThat(compilation).hadWarningCount(0);
+        StringSubject generated = CompilationSubject.assertThat(compilation)
+                .generatedSourceFile("dev.kolacek.generator.test.IgnorePolicyClassBuilders")
+                .contentsAsUtf8String();
+        // Unsupported field is skipped entirely
+        generated.doesNotContain("\"created\"");
+        // Field without getter is skipped too, it would never get a value
+        generated.doesNotContain("\"description\"");
+    }
+
+    @Test
+    public void warningPolicies() {
+        Compilation compilation = compileAndRecompile("WarningPolicyClass.java");
+
+        CompilationSubject.assertThat(compilation).hadWarningCount(4);
+        CompilationSubject.assertThat(compilation).hadWarningContaining("Unsupported type 'java.util.Date'");
+        CompilationSubject.assertThat(compilation).hadWarningContaining("Unsupported type 'char[]'");
+        CompilationSubject.assertThat(compilation).hadWarningContaining("Unsupported type 'T'");
+        CompilationSubject.assertThat(compilation).hadWarningContaining("Expected getter name: 'getDescription'");
+        StringSubject generated = CompilationSubject.assertThat(compilation)
+                .generatedSourceFile("dev.kolacek.generator.test.WarningPolicyClassBuilders")
+                .contentsAsUtf8String();
+        generated.doesNotContain("\"created\"");
+        generated.doesNotContain("\"nickname\"");
+        generated.doesNotContain("\"payload\"");
+        generated.doesNotContain("\"description\"");
+    }
+
+    @Test
+    public void uidGetterReturningArray() {
+        Compilation compilation = compileFailing("ArrayUidGetterClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("must hold a single value");
+    }
+
+    @Test
+    public void unsupportedTypeWithErrorPolicy() {
+        Compilation compilation = compileFailing("UnsupportedTypeErrorClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Unsupported type 'java.util.Date'");
+    }
+
+    @Test
+    public void allSupportedTypes() {
+        Compilation compilation = compileAndRecompile("AllTypesClass.java");
+
+        CompilationSubject.assertThat(compilation).hadWarningCount(0);
+    }
+
+    @Test
+    public void generatedBuildersAtRuntime() throws Exception {
+        Compilation compilation = compileAndRecompile("AllTypesClass.java");
+        ClassLoader loader = new ClassLoader(getClass().getClassLoader()) {
+            @Override
+            protected Class<?> findClass(String name) throws ClassNotFoundException {
+                JavaFileObject file = compilation.generatedFile(StandardLocation.CLASS_OUTPUT, name.replace('.', '/') + ".class")
+                        .orElseThrow(() -> new ClassNotFoundException(name));
+                try (InputStream in = file.openInputStream()) {
+                    byte[] bytes = in.readAllBytes();
+                    return defineClass(name, bytes, 0, bytes.length);
+                } catch (IOException e) {
+                    throw new ClassNotFoundException(name, e);
+                }
+            }
+        };
+        Class<?> model = loader.loadClass("dev.kolacek.generator.test.AllTypesClass");
+        Class<?> builders = loader.loadClass("dev.kolacek.generator.test.AllTypesClassBuilders");
+
+        ObjectClassInfo info = ((ObjectClassInfoBuilder) builders.getMethod("objectClassInfoBuilder").invoke(null)).build();
+        ConnectorObject object = ((ConnectorObjectBuilder) builders.getMethod("connectorObjectBuilder", model)
+                .invoke(null, model.getConstructor().newInstance())).build();
+
+        Assertions.assertEquals(ObjectClass.ACCOUNT, object.getObjectClass());
+        Assertions.assertEquals("id-1", object.getUid().getUidValue());
+        Assertions.assertEquals("id-1", object.getName().getNameValue());
+        // Every attribute in the schema got a non-null value, except the guarded ones the fixture leaves null
+        for (AttributeInfo attributeInfo : info.getAttributeInfo()) {
+            String name = attributeInfo.getName();
+            Attribute attribute = object.getAttributeByName(name);
+            Assertions.assertNotNull(attribute, name);
+            if (!name.startsWith("guarded")) {
+                Assertions.assertTrue(attribute.getValue() != null && attribute.getValue().stream().anyMatch(Objects::nonNull), name);
+            }
+        }
+        Assertions.assertEquals(List.of(3), object.getAttributeByName("primitiveInt").getValue());
+        Assertions.assertEquals(List.of("SECOND"), object.getAttributeByName("kind").getValue());
+        Assertions.assertEquals(List.of("a", "b"), object.getAttributeByName("stringArray").getValue());
+        Assertions.assertEquals(List.of("x", "y"), object.getAttributeByName("stringList").getValue());
+        Assertions.assertEquals(List.of(7L), object.getAttributeByName("longSet").getValue());
+
+        // Primitive arrays other than byte[] are multivalued, with boxed values
+        assertAttributeInfo(info, "intArray", int.class, true);
+        Assertions.assertEquals(List.of(1, 2), object.getAttributeByName("intArray").getValue());
+        Assertions.assertEquals(List.of(true, false), object.getAttributeByName("booleanArray").getValue());
+        Assertions.assertEquals(List.of((byte) 7, (byte) 8), object.getAttributeByName("boxedByteArray").getValue());
+        // A getter whose element type differs from the field's keeps its null elements
+        Assertions.assertEquals(Arrays.asList(5, null), object.getAttributeByName("codes").getValue());
+        // A null array gives an attribute with no values
+        Assertions.assertEquals(List.of(), object.getAttributeByName("guardedStrings").getValue());
+
+        // byte[][] is a multivalued binary attribute
+        assertAttributeInfo(info, "byteArrays", byte[].class, true);
+        List<Object> byteArrays = object.getAttributeByName("byteArrays").getValue();
+        Assertions.assertEquals(2, byteArrays.size());
+        Assertions.assertArrayEquals(new byte[]{1}, (byte[]) byteArrays.get(0));
+        Assertions.assertArrayEquals(new byte[]{2, 3}, (byte[]) byteArrays.get(1));
+
+        // byte[] is a single binary value
+        assertAttributeInfo(info, "bytes", byte[].class, false);
+        List<Object> bytes = object.getAttributeByName("bytes").getValue();
+        Assertions.assertEquals(1, bytes.size());
+        Assertions.assertArrayEquals(new byte[]{1, 2, 3}, (byte[]) bytes.get(0));
+    }
+
+    private static void assertAttributeInfo(ObjectClassInfo info, String name, Class<?> type, boolean multivalued) {
+        AttributeInfo attributeInfo = info.getAttributeInfo().stream()
+                .filter(a -> a.getName().equals(name))
+                .findFirst()
+                .orElseThrow();
+        Assertions.assertEquals(type, attributeInfo.getType(), name);
+        Assertions.assertEquals(multivalued, attributeInfo.isMultiValued(), name);
     }
 
     private static Compilation compileAndRecompile(String resource) {

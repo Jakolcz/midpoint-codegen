@@ -151,6 +151,14 @@ public class ConnectorModelPreprocessor {
         if (fieldTypeKind.isPrimitive()) {
             // primitive needs special handling
             typeName = TypeName.get(fieldType);
+        } else if (fieldTypeKind == TypeKind.ARRAY && (((ArrayType) fieldType).getComponentType().getKind() == TypeKind.BYTE
+                || ((ArrayType) fieldType).getComponentType().getKind() == TypeKind.CHAR)) {
+            // ConnId treats byte[] as a single binary value. char[] isn't a ConnId type, and split into a multivalued
+            // attribute it would lose order and duplicates, so it stays whole and is reported as unsupported.
+            typeName = TypeName.get(fieldType);
+        } else if (fieldTypeKind == TypeKind.TYPEVAR) {
+            // A type variable has no TypeElement, and no supported type to map to
+            typeName = TypeName.get(fieldType);
         } else if (fieldTypeKind == TypeKind.ARRAY) {
             // get the original type
             TypeMirror componentType = ((ArrayType) fieldType).getComponentType();
@@ -245,10 +253,19 @@ public class ConnectorModelPreprocessor {
         }
 
         for (FieldMeta fieldMeta : fieldMetas) {
-            if ((fieldMeta.isUidField() || fieldMeta.isNameField()) && fieldMeta.isMultivalued()) {
+            // Arrays (byte[] included) and collections can't be turned into a String uid or name. The getter is
+            // checked too, because its return value is what the generator converts.
+            boolean manyValues = holdsManyValues(fieldMeta.getFieldElement().asType())
+                    || fieldMeta.getGetter().map(getter -> holdsManyValues(getter.getReturnType())).orElse(false);
+            if ((fieldMeta.isUidField() || fieldMeta.isNameField()) && manyValues) {
                 messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must hold a single value, not an array or collection");
             }
         }
+    }
+
+    private boolean holdsManyValues(TypeMirror type) {
+        TypeMirror iterable = typeUtils.erasure(elementUtils.getTypeElement(Iterable.class.getCanonicalName()).asType());
+        return type.getKind() == TypeKind.ARRAY || typeUtils.isAssignable(typeUtils.erasure(type), iterable);
     }
 
     /**

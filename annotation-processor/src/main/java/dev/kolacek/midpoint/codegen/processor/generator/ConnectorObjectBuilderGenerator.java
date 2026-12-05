@@ -30,6 +30,7 @@ import javax.annotation.processing.Filer;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
+import javax.lang.model.type.TypeKind;
 import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
 import java.io.IOException;
@@ -60,8 +61,6 @@ public class ConnectorObjectBuilderGenerator {
         ClassMeta classMeta = preprocessor.prepareClassMeta(classElement);
         ObjectClassMeta objectClassMeta = classMeta.getObjectClassMeta();
 
-        System.out.println("Generating class: " + classMeta.getClassName() + " in package: " + classMeta.getGeneratedPackageName());
-
         ClassName generatedClass = ClassName.get(classMeta.getGeneratedPackageName(), classMeta.getGeneratedClassName());
         ClassName definingClass = ClassName.get(classElement);
 
@@ -91,8 +90,10 @@ public class ConnectorObjectBuilderGenerator {
                 identifierValue(findNameField(classMeta), ClassName.get("org.identityconnectors.framework.common.objects", "Name")));
 
         for (FieldMeta fieldMeta : classMeta.getFields()) {
-            if (!fieldMeta.isSupported()) {
-                // Skip unsupported fields, error handling based on unsupportedTypePolicy is done in the preprocessor
+            Optional<ExecutableElement> getter = fieldMeta.getGetter();
+            if (!fieldMeta.isSupported() || getter.isEmpty()) {
+                // Skip unsupported fields and fields without a getter, which would never get a value.
+                // Error handling based on unsupportedTypePolicy and missingGetterPolicy is done in the preprocessor.
                 continue;
             }
             objectClassInfoBuilderMethod.addStatement("builder.addAttributeInfo(new $T().setName($S).setRequired($L).setType($T.class).setMultiValued($L).build())",
@@ -102,13 +103,10 @@ public class ConnectorObjectBuilderGenerator {
                     fieldMeta.getFieldType(),
                     fieldMeta.isMultivalued());
 
-            Optional<ExecutableElement> getter = fieldMeta.getGetter();
-            if (getter.isEmpty()) {
-                continue;
-            }
-
             if (fieldMeta.getEnumMeta().isPresent()) {
                 connectorObjectBuilderMethod.add(PoetUtil.addEnumAttributeBlock(fieldMeta, getter.get()));
+            } else if (fieldMeta.isMultivalued() && getter.get().getReturnType().getKind() == TypeKind.ARRAY) {
+                connectorObjectBuilderMethod.add(PoetUtil.addArrayAttributeBlock(fieldMeta, getter.get()));
             } else {
                 connectorObjectBuilderMethod.add(PoetUtil.addAttributeBlock(fieldMeta, getter.get()));
             }
@@ -130,7 +128,6 @@ public class ConnectorObjectBuilderGenerator {
                 .indent("    ") // 4 space indentation
                 .build();
 
-        System.out.println("Output class: " + javaFile);
         javaFile.writeTo(filer);
     }
 

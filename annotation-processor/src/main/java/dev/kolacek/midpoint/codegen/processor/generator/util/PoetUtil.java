@@ -25,6 +25,9 @@ import dev.kolacek.midpoint.codegen.processor.generator.meta.FieldMeta;
 
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
+import javax.lang.model.type.ArrayType;
+import java.util.ArrayList;
+import java.util.List;
 
 public final class PoetUtil {
     private PoetUtil() {
@@ -50,6 +53,27 @@ public final class PoetUtil {
                         fieldMeta.getName(),
                         ConnectorObjectBuilderGenerator.PARAM_CONNECTOR_BUILDER,
                         getter.getSimpleName())
+                .build();
+    }
+
+    /**
+     * Passing an array to {@code addAttribute(String, Object...)} breaks for primitive arrays (one value of type int[])
+     * and makes javac warn for object arrays, so the elements are copied into a list, which also boxes them.
+     */
+    public static CodeBlock addArrayAttributeBlock(FieldMeta fieldMeta, ExecutableElement getter) {
+        String fieldName = fieldMeta.getFieldElement().getSimpleName().toString();
+        String array = fieldName + "Array";
+        String values = fieldName + "Values";
+        return CodeBlock.builder()
+                // The getter is called once, and the loop uses its element type, which may differ from the field's
+                .addStatement("$T $L = $L.$L()", getter.getReturnType(), array, ConnectorObjectBuilderGenerator.PARAM_CONNECTOR_BUILDER, getter.getSimpleName())
+                .addStatement("$T<$T> $L = new $T<>()", List.class, Object.class, values, ArrayList.class)
+                .beginControlFlow("if ($L != null)", array)
+                .beginControlFlow("for ($T value : $L)", ((ArrayType) getter.getReturnType()).getComponentType(), array)
+                .addStatement("$L.add(value)", values)
+                .endControlFlow()
+                .endControlFlow()
+                .addStatement("$L.addAttribute($S, $L)", ConnectorObjectBuilderGenerator.BUILDER_NAME, fieldMeta.getName(), values)
                 .build();
     }
 
