@@ -325,6 +325,23 @@ public class ProcessorFixesTest {
         CompilationSubject.assertThat(compilation).hadErrorContaining("Kind must be public");
     }
 
+    @Test
+    public void getterTypeDecides() throws Exception {
+        ClassLoader loader = classLoader(compileAndRecompile("GetterTypeClass.java"));
+        Class<?> model = loader.loadClass("dev.kolacek.generator.test.GetterTypeClass");
+        Class<?> builders = loader.loadClass("dev.kolacek.generator.test.GetterTypeClassBuilders");
+
+        ObjectClassInfo info = ((ObjectClassInfoBuilder) builders.getMethod("objectClassInfoBuilder").invoke(null)).build();
+        assertAttributeInfo(info, "status", String.class, false);
+        assertAttributeInfo(info, "level", String.class, false);
+
+        ConnectorObject object = ((ConnectorObjectBuilder) builders.getMethod("connectorObjectBuilder", model)
+                .invoke(null, model.getConstructor().newInstance())).build();
+        // An enum field read through a String getter, and a String field read through an enum getter
+        Assertions.assertEquals(List.of("active"), object.getAttributeByName("status").getValue());
+        Assertions.assertEquals(List.of("HIGH"), object.getAttributeByName("level").getValue());
+    }
+
     private static void assertAttributeInfo(ObjectClassInfo info, String name, Class<?> type, boolean multivalued) {
         AttributeInfo attributeInfo = attributeInfo(info, name);
         Assertions.assertEquals(type, attributeInfo.getType(), name);

@@ -149,15 +149,12 @@ public class ConnectorModelPreprocessor {
 
 
     private void handleTypeInfo(FieldMeta fieldMeta, VariableElement fieldElement, ReportingPolicy unsupportedTypePolicy) {
-        TypeMirror fieldType = unwrapOptional(fieldElement.asType());
-        Element typeSource = fieldElement;
         ExecutableElement getter = fieldMeta.getGetter().orElse(null);
-        if (getter != null && isAnyOptional(getter.getReturnType())) {
-            // The generator adds the value of an Optional getter, so its type decides. An OptionalInt/Long/Double, or
-            // an Optional the generator can't unwrap, makes the field unsupported, and is reported on the getter.
-            fieldType = unwrapOptional(getter.getReturnType());
-            typeSource = getter;
-        }
+        // The generator adds what the getter returns, so the getter's type decides. When it differs from the field's,
+        // an unsupported type is reported on the getter.
+        TypeMirror sourceType = getter != null ? getter.getReturnType() : fieldElement.asType();
+        Element typeSource = typeUtils.isSameType(sourceType, fieldElement.asType()) ? fieldElement : getter;
+        TypeMirror fieldType = unwrapOptional(sourceType);
         TypeKind fieldTypeKind = fieldType.getKind();
         TypeName typeName;
         boolean multivalued = false;
