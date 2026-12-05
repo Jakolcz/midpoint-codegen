@@ -453,6 +453,17 @@ public class ProcessorFixesTest {
     }
 
     @Test
+    public void privateCollectionClass() throws Exception {
+        ClassLoader loader = classLoader(compileAndRecompile("PrivateCollectionClass.java"));
+        Class<?> model = loader.loadClass("dev.kolacek.generator.test.PrivateCollectionClass");
+        Class<?> builders = loader.loadClass("dev.kolacek.generator.test.PrivateCollectionClassBuilders");
+
+        ConnectorObject object = ((ConnectorObjectBuilder) builders.getMethod("connectorObjectBuilder", model)
+                .invoke(null, model.getConstructor().newInstance())).build();
+        Assertions.assertEquals(List.of("a", "b"), object.getAttributeByName("names").getValue());
+    }
+
+    @Test
     public void nullValuesAddNoAttribute() throws Exception {
         ClassLoader loader = classLoader(compileAndRecompile("NullValuesClass.java"));
         Class<?> model = loader.loadClass("dev.kolacek.generator.test.NullValuesClass");
