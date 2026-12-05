@@ -1,49 +1,22 @@
 # MidPoint CodeGen
 
-MidPoint CodeGen is a code generation tool designed to simplify the development of midPoint/ConnId connectors by automating repetitive tasks and reducing boilerplate code. This tool enables developers to focus on implementing critical connector functionality instead of writing verbose boilerplate like `ObjectClassInfoBuilder` and `ConnectorObjectBuilder`.
+MidPoint CodeGen is a Java annotation processor that writes the schema and object-building boilerplate of a midPoint/ConnId connector for you. Annotate a model class with `@ConnectorModel`, and at compile time you get a `<ClassName>Builders` class with two static methods: `objectClassInfoBuilder()` for the schema and `connectorObjectBuilder(data)` for the values.
 
-## Features
-- **Annotation Processing:** Automatically generates code based on annotations for connector models.
-- **Efficient Code Generation:** Reduces boilerplate by simplifying repetitive tasks.
-- **Maven Integration:** Provides seamless integration into existing Maven-based projects.
-- **Customizable Policies:** Enables configurable reporting policies for unsupported types and missing getters.
-
----
-
-## Table of Contents
-1. [Requirements](#requirements)
-2. [Installation](#installation)
-3. [Usage](#usage)
-4. [Module Structure](#module-structure)
-5. [License](#license)
-
----
-
-## Requirements
-To use this project, you need the following:
-- **Java:** Version 17 or higher
-- **Maven:** Version 3.6 or higher
-
----
+midPoint 4.11 adds midPilot, an AI connector generator, and a low-code framework for REST and SCIM connectors; CodeGen complements them for the connectors that are still written in Java, such as those for SOAP, legacy or otherwise complex APIs.
 
 ## Installation
-To install the project, you can either add it as a dependency in your Maven project or clone the repository and build it from source.
 
-### Adding the Dependency
-To add the `midpoint-codegen` dependency to your Maven project, include the following in your `pom.xml` as a dependency.
-It contains the required annotations and utility classes for code generation.
+Java 17 or newer. Add `codegen-core` (the annotations) as a dependency and `annotation-processor` to the compiler's processor path. The generated code uses ConnId's `org.identityconnectors.framework.common.objects` classes, which every connector project already has.
 
 ```xml
-<dependency>
-    <groupId>dev.kolacek.midpoint.codegen</groupId>
-    <artifactId>codegen-core</artifactId>
-    <version>0.1.0</version>
-</dependency>
-```
+<dependencies>
+    <dependency>
+        <groupId>dev.kolacek.midpoint.codegen</groupId>
+        <artifactId>codegen-core</artifactId>
+        <version>1.0.0</version>
+    </dependency>
+</dependencies>
 
-Then, add the annotation processor to your `pom.xml` as a plugin.
-
-```xml
 <build>
     <plugins>
         <plugin>
@@ -54,7 +27,7 @@ Then, add the annotation processor to your `pom.xml` as a plugin.
                     <path>
                         <groupId>dev.kolacek.midpoint.codegen</groupId>
                         <artifactId>annotation-processor</artifactId>
-                        <version>0.1.0</version>
+                        <version>1.0.0</version>
                     </path>
                 </annotationProcessorPaths>
             </configuration>
@@ -63,57 +36,187 @@ Then, add the annotation processor to your `pom.xml` as a plugin.
 </build>
 ```
 
-### Building from Source
-Clone the repository and build the project using Maven.
-
-```bash
-git clone https://github.com/Jakolcz/midpoint-codegen.git
-cd midpoint-codegen
-mvn clean install
-```
-
----
-
 ## Usage
-### Adding the CodeGen to Your Project
-To use the tool in your own project:
-1. Add the `midpoint-codegen` dependencies to your `pom.xml`
-2. Annotate your connector classes with `@ConnectorModel` to specify the connector structure.
-3. Configure the Maven plugin to include the code generation process.
 
-Sample `pom.xml` configuration:
-```xml
-<depdendency>
-    <groupId>dev.kolacek.midpoint.codegen</groupId>
-    <artifactId>codegen-core</artifactId>
-    <version>0.1.0</version>
-</depdendency>
-...
-<plugin>
-    <groupId>org.apache.maven.plugins</groupId>
-    <artifactId>maven-compiler-plugin</artifactId>
-    <configuration>
-        <annotationProcessorPaths>
-            <path>
-                <groupId>dev.kolacek.midpoint.codegen</groupId>
-                <artifactId>annotation-processor</artifactId>
-                <version>0.1.0</version>
-            </path>
-        </annotationProcessorPaths>
-    </configuration>
-</plugin>
+Annotate the class that holds one object of the target system:
+
+```java
+package com.example.connector.model;
+
+@ConnectorModel
+public class User {
+
+    @UidField
+    private String id;
+
+    @NameField
+    private String login;
+
+    @ConnectorAttribute(value = "mail", required = true)
+    private String email;
+
+    private boolean enabled;
+
+    private Status status;
+
+    private List<String> groups;
+
+    private ZonedDateTime lastLogin;
+
+    @IgnoreAttribute
+    private String passwordHash;
+
+    public Optional<ZonedDateTime> getLastLogin() {
+        return Optional.ofNullable(lastLogin);
+    }
+
+    // getId(), getLogin(), getEmail(), isEnabled(), getStatus() and getGroups() omitted
+
+    public enum Status {
+        ACTIVE,
+        LOCKED
+    }
+}
 ```
 
----
+The processor generates `UserBuilders` in the same package (with Maven, under `target/generated-sources/annotations`):
 
-## Module Structure
-- **`codegen-core`**: Contains core annotations and utility classes for code generation.
-- **`annotation-processor`**: Implements the annotation processing logic for generating connector classes.
-- Additional modules may be added as the project evolves.
+```java
+package com.example.connector.model;
 
----
+import java.time.ZonedDateTime;
+import java.util.Optional;
+import org.identityconnectors.framework.common.objects.AttributeInfoBuilder;
+import org.identityconnectors.framework.common.objects.ConnectorObjectBuilder;
+import org.identityconnectors.framework.common.objects.ObjectClass;
+import org.identityconnectors.framework.common.objects.ObjectClassInfoBuilder;
+
+public class UserBuilders {
+    public static ObjectClassInfoBuilder objectClassInfoBuilder() {
+        ObjectClassInfoBuilder builder = new ObjectClassInfoBuilder();
+        builder.setType(ObjectClass.ACCOUNT_NAME);
+        builder.addAttributeInfo(new AttributeInfoBuilder().setName("id").setRequired(false).setType(String.class).setMultiValued(false).build());
+        builder.addAttributeInfo(new AttributeInfoBuilder().setName("login").setRequired(false).setType(String.class).setMultiValued(false).build());
+        builder.addAttributeInfo(new AttributeInfoBuilder().setName("mail").setRequired(true).setType(String.class).setMultiValued(false).build());
+        builder.addAttributeInfo(new AttributeInfoBuilder().setName("enabled").setRequired(false).setType(boolean.class).setMultiValued(false).build());
+        builder.addAttributeInfo(new AttributeInfoBuilder().setName("status").setRequired(false).setType(String.class).setMultiValued(false).build());
+        builder.addAttributeInfo(new AttributeInfoBuilder().setName("groups").setRequired(false).setType(String.class).setMultiValued(true).build());
+        builder.addAttributeInfo(new AttributeInfoBuilder().setName("lastLogin").setRequired(false).setType(ZonedDateTime.class).setMultiValued(false).build());
+        return builder;
+    }
+
+    public static ConnectorObjectBuilder connectorObjectBuilder(User data) {
+        ConnectorObjectBuilder builder = new ConnectorObjectBuilder();
+        builder.setObjectClass(ObjectClass.ACCOUNT);
+        if (data == null) {
+            return builder;
+        }
+        builder.setUid(data.getId()).setName(data.getLogin());
+        builder.addAttribute("id", data.getId());
+        builder.addAttribute("login", data.getLogin());
+        builder.addAttribute("mail", data.getEmail());
+        builder.addAttribute("enabled", data.isEnabled());
+        if (data.getStatus() != null) {
+            builder.addAttribute("status", data.getStatus().name());
+        }
+        builder.addAttribute("groups", data.getGroups());
+        Optional<ZonedDateTime> lastLoginOptional = data.getLastLogin();
+        if (lastLoginOptional != null && lastLoginOptional.isPresent()) {
+            builder.addAttribute("lastLogin", lastLoginOptional.get());
+        }
+        return builder;
+    }
+}
+```
+
+Use it in the connector. Both methods return the builder, so you can add more (operational attributes, for example) before calling `build()`:
+
+```java
+@Override
+public Schema schema() {
+    SchemaBuilder schemaBuilder = new SchemaBuilder(UserConnector.class);
+    schemaBuilder.defineObjectClass(UserBuilders.objectClassInfoBuilder().build());
+    return schemaBuilder.build();
+}
+
+@Override
+public void executeQuery(ObjectClass objectClass, Filter query, ResultsHandler handler, OperationOptions options) {
+    for (User user : fetchUsers()) { // load from the target system
+        if (!handler.handle(UserBuilders.connectorObjectBuilder(user).build())) {
+            break;
+        }
+    }
+}
+```
+
+## Reference
+
+### Annotations
+
+All annotations are in `dev.kolacek.midpoint.codegen.annotation`.
+
+**`@ConnectorModel`** (class): generate `<ClassName>Builders` for this class.
+
+| Attribute | Default | Meaning |
+|---|---|---|
+| `objectClassType` | `__ACCOUNT__` | Object class. `__ACCOUNT__`, `__GROUP__` and `__ALL__` map to ConnId's `ObjectClass.ACCOUNT`, `GROUP` and `ALL`; any other value becomes `new ObjectClass("<value>")`. |
+| `suffix` | `Builders` | Suffix of the generated class name. |
+| `packageName` | package of the class | Package of the generated class. See [Access](#access). |
+| `missingGetterPolicy` | `WARNING` | What to do with a field that has no getter. See [Reporting policies](#reporting-policies). |
+| `unsupportedTypePolicy` | `WARNING` | What to do with a field of an unsupported type. See [Reporting policies](#reporting-policies). |
+
+Every non-static field declared in the class itself becomes an attribute, unless it has `@IgnoreAttribute`. Inherited fields aren't processed. The generated code reads each field through its getter, which must be declared in the same class and take no parameters.
+
+**`@ConnectorAttribute`** (field), optional:
+
+| Attribute | Default | Meaning |
+|---|---|---|
+| `value` | field name | Attribute name. |
+| `required` | `false` | Marks the attribute as required in the schema. The generated code doesn't enforce it: an empty `Optional` adds no attribute. |
+| `getterName` | JavaBean getter | Getter to read the value with. The default for `email` is `getEmail`, and `isEnabled` for a primitive `boolean enabled`. |
+
+**`@UidField`** and **`@NameField`** (field): the field whose value becomes the object's `Uid` and `Name`. See [Uid and name](#uid-and-name).
+
+**`@EnumAttribute`** (field): `toStringMethod`, default `name`, is the no-argument method called on the enum value to get the attribute's `String`.
+
+**`@IgnoreAttribute`** (field): leave the field out.
+
+### Types
+
+| Field type | Attribute |
+|---|---|
+| `String`, `char`/`Character`, `int`/`Integer`, `long`/`Long`, `float`/`Float`, `double`/`Double`, `boolean`/`Boolean`, `byte`/`Byte`, `BigInteger`, `BigDecimal`, `ZonedDateTime`, `GuardedString`, `GuardedByteArray` | single-valued, same type |
+| `byte[]` | single-valued binary `byte[]` |
+| enum | single-valued `String`, from the `@EnumAttribute` method; a `null` value adds no attribute |
+| `T[]`, `List<T>`, `Set<T>`, where `T` is one of the types above but not an enum | multivalued `T` |
+| `Optional<T>`, where `T` is a single-valued type above | single-valued `T`, added only when the `Optional` is non-null and present |
+
+`Optional` works as the field type or as the getter's return type. When the getter returns an `Optional`, its `T` decides the attribute type, not the field's. `OptionalInt`, `OptionalLong` and `OptionalDouble` aren't unwrapped and are unsupported, as are `char[]`, type variables, other collection types such as `ArrayList` or `Collection`, and any type not in the table. An unsupported field is reported according to `unsupportedTypePolicy` and left out of both generated methods.
+
+### Uid and name
+
+- A class must have exactly one `@UidField` and exactly one `@NameField`. They may be on the same field.
+- Neither the field nor its getter may be an array (`byte[]` included), an `Iterable`, an `Optional` or `OptionalInt`/`OptionalLong`/`OptionalDouble`.
+- Both need a getter, whatever `missingGetterPolicy` says.
+- A `String` value is passed as it is, and so is a ConnId `Uid` for the uid and a `Name` for the name. Anything else is converted to a `String`: primitives with `String.valueOf`, enums with their `@EnumAttribute` method, other objects with `Objects.toString(value, null)`.
+- Both fields are also added as ordinary attributes, like `id` and `login` in the example above.
+
+### Reporting policies
+
+`ReportingPolicy` (`dev.kolacek.midpoint.codegen.config`) decides how the processor reports a field it can't generate code for.
+
+| Value | Effect |
+|---|---|
+| `IGNORE` | Leave the field out without a message. |
+| `WARNING` | Leave the field out and report a compiler warning. |
+| `ERROR` | Report a compiler error, which fails the build. |
+
+`missingGetterPolicy` (default `WARNING`) covers fields without a getter, and `unsupportedTypePolicy` (default `WARNING`) fields of an unsupported type.
+
+### Access
+
+The generated class calls the model class and its getters, and uses the enums of enum attributes. None of them, nor any class they're nested in, may be `private`. When `packageName` puts the generated class in another package, they must all be `public`. The processor reports an error otherwise.
 
 ## License
-This repository is licensed under the [Apache License 2.0](LICENSE). See the `LICENSE` file for more details.
 
-*Note: This README has been generated by GPT-4o. More comprehensive documentation will be provided as the project develops.*
+This repository is licensed under the [Apache License 2.0](LICENSE).

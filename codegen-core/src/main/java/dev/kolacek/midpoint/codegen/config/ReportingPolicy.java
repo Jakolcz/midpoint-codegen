@@ -16,9 +16,25 @@
 
 package dev.kolacek.midpoint.codegen.config;
 
+/**
+ * How the annotation processor reports a field it can't generate code for, because the field has no getter or its type
+ * isn't supported. The field is left out of the generated code.
+ *
+ * @see dev.kolacek.midpoint.codegen.annotation.ConnectorModel#missingGetterPolicy()
+ * @see dev.kolacek.midpoint.codegen.annotation.ConnectorModel#unsupportedTypePolicy()
+ */
 public enum ReportingPolicy {
 
+    /**
+     * Leave the field out without a message.
+     */
     IGNORE,
+    /**
+     * Leave the field out and report a compiler warning.
+     */
     WARNING,
+    /**
+     * Report a compiler error, which fails the compilation.
+     */
     ERROR
 }
