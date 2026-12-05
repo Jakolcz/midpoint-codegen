@@ -55,4 +55,4 @@ Tests use Google `compile-testing` with JUnit 5. Each fixture is a plain `.java`
 
 ## Release
 
-Releases are done only by the manual `release.yml` GitHub Actions workflow (`workflow_dispatch`). It strips `-SNAPSHOT`, deploys to Maven Central with `-P release` (GPG signing, sources and javadoc jars, `central-publishing-maven-plugin`), tags `vX.Y.Z`, then bumps the patch number to the next `-SNAPSHOT` and commits with `[skip ci]`. Don't hand-edit versions: the parent and both child POMs must stay in sync, and the workflow manages them.
+Releases are done only by the manual `release.yml` GitHub Actions workflow (`workflow_dispatch`, from `main` only). It strips `-SNAPSHOT`, deploys to Maven Central with `-P release` (GPG signing, sources and javadoc jars, `central-publishing-maven-plugin`), commits the release version and tags that commit `vX.Y.Z`, then bumps the patch number to the next `-SNAPSHOT`, commits with `[skip ci]`, and pushes `main` and the tag in one atomic push. Don't hand-edit versions: the parent and both child POMs must stay in sync, and the workflow manages them.

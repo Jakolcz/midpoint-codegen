@@ -8,6 +8,8 @@ on:
 
 jobs:
   release:
+    # Run from another branch or a tag, the commits and tag would land outside main, or the final push would fail
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -58,13 +60,12 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
 
-      - name: Commit release version and push Git tag
+      - name: Commit and tag release version
         run: |
           VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
           # The tag must point at the POMs that were deployed, not at the -SNAPSHOT ones
           git commit -am "Release version $VERSION"
           git tag -a "v$VERSION" -m "Release version $VERSION"
-          git push origin "v$VERSION"
 
       - name: Bump to next snapshot
         run: |
@@ -77,4 +78,5 @@ jobs:
         run: |
           git add .
           git commit -m "Prepare next development iteration [skip ci]"
-          git push
+          # main and the tag go up together or not at all, so a rejected push leaves no tag outside main
+          git push --atomic --follow-tags
