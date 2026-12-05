@@ -30,7 +30,9 @@ import dev.kolacek.midpoint.codegen.processor.generator.meta.FieldMeta;
 import dev.kolacek.midpoint.codegen.processor.generator.meta.ObjectClassMeta;
 import org.identityconnectors.common.security.GuardedByteArray;
 import org.identityconnectors.common.security.GuardedString;
+import org.identityconnectors.framework.common.objects.Name;
 import org.identityconnectors.framework.common.objects.ObjectClass;
+import org.identityconnectors.framework.common.objects.Uid;
 
 import javax.annotation.Nullable;
 import javax.lang.model.element.*;
@@ -46,7 +48,6 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.ZonedDateTime;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +56,7 @@ import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 public class ConnectorModelPreprocessor {
@@ -104,7 +106,8 @@ public class ConnectorModelPreprocessor {
     public List<FieldMeta> prepareFieldMetas(TypeElement classElement) {
         ConnectorModel annotation = classElement.getAnnotation(ConnectorModel.class);
         List<FieldMeta> fieldMetas = new LinkedList<>();
-        Set<String> attributeNames = new HashSet<>();
+        // A ConnectorObject keeps only one of two attribute names that differ in case, so they collide too
+        Map<String, VariableElement> attributeFields = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 
         for (Element element : classElement.getEnclosedElements()) {
             // Static fields such as serialVersionUID aren't attributes
@@ -118,14 +121,33 @@ public class ConnectorModelPreprocessor {
 
             VariableElement fieldElement = (VariableElement) element;
             FieldMeta fieldMeta = prepareFieldMeta(fieldElement, annotation);
-            if (!attributeNames.add(fieldMeta.getName())) {
-                // ConnId rejects a schema with two attributes of the same name
-                messagingService.error(fieldElement, "Attribute name '%s' is already used by another field", fieldMeta.getName());
+            if (fieldMeta.isGenerated()) {
+                VariableElement other = attributeFields.putIfAbsent(fieldMeta.getName(), fieldElement);
+                if (other != null) {
+                    // ConnId rejects a schema with two attributes of the same name
+                    messagingService.error(fieldElement, "Attribute name '%s' is already used by field %s", fieldMeta.getName(), other.getSimpleName());
+                }
+                if (misusesConnIdName(fieldMeta)) {
+                    messagingService.error(fieldElement, "Attribute name '%s' is ConnId's uid or name, only a String @UidField or @NameField may use it", fieldMeta.getName());
+                }
             }
             fieldMetas.add(fieldMeta);
         }
 
         return fieldMetas;
+    }
+
+    /**
+     * ConnId reads an attribute named {@code __UID__} or {@code __NAME__}, in any case, as the object's uid or name,
+     * and accepts only a String value for it.
+     */
+    private boolean misusesConnIdName(FieldMeta fieldMeta) {
+        boolean uid = Uid.NAME.equalsIgnoreCase(fieldMeta.getName());
+        if (!uid && !Name.NAME.equalsIgnoreCase(fieldMeta.getName())) {
+            return false;
+        }
+        boolean identifierField = uid ? fieldMeta.isUidField() : fieldMeta.isNameField();
+        return !identifierField || !TypeName.get(String.class).equals(fieldMeta.getFieldType());
     }
 
     public FieldMeta prepareFieldMeta(VariableElement fieldElement, ConnectorModel annotation) {
@@ -139,7 +161,7 @@ public class ConnectorModelPreprocessor {
                 throw new MissingGetterException(fieldElement, fieldMeta.getGetterName());
             } else if (missingGetterPolicy == ReportingPolicy.WARNING) {
                 // Log a warning
-                messagingService.warn(fieldElement, "Missing getter method for field '%s'. Expected getter name: '%s'.", fieldMeta.getName(), fieldMeta.getGetterName());
+                messagingService.warn(fieldElement, "Missing getter method for field '%s'. Expected getter name: '%s'.", fieldElement.getSimpleName(), fieldMeta.getGetterName());
             }
         } else {
             fieldMeta.setGetter(getterElement);

@@ -18,18 +18,31 @@ package dev.kolacek.generator.test;
 
 import dev.kolacek.midpoint.codegen.annotation.ConnectorAttribute;
 import dev.kolacek.midpoint.codegen.annotation.ConnectorModel;
+import dev.kolacek.midpoint.codegen.annotation.IgnoreAttribute;
 import dev.kolacek.midpoint.codegen.annotation.NameField;
 import dev.kolacek.midpoint.codegen.annotation.UidField;
 
 @ConnectorModel
 public class DuplicateNameClass {
 
+    // ConnId's name on the String @NameField is allowed
     @UidField
     @NameField
+    @ConnectorAttribute("__NAME__")
     private String id;
     private String mail;
     @ConnectorAttribute("mail")
     private String backupMail;
+    @ConnectorAttribute("MAIL")
+    private String otherMail;
+    @ConnectorAttribute("__uid__")
+    private String legacyId;
+    // Never generated, so they can't collide: no getter, and ignored
+    @ConnectorAttribute("mail")
+    private String oldMail;
+    @IgnoreAttribute
+    @ConnectorAttribute("mail")
+    private String ignoredMail;
 
     public String getId() {
         return id;
@@ -41,5 +54,13 @@ public class DuplicateNameClass {
 
     public String getBackupMail() {
         return backupMail;
+    }
+
+    public String getOtherMail() {
+        return otherMail;
+    }
+
+    public String getLegacyId() {
+        return legacyId;
     }
 }

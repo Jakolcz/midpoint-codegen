@@ -360,11 +360,19 @@ public class ProcessorFixesTest {
 
     @Test
     public void duplicateAttributeName() {
-        Compilation compilation = compileFailing("DuplicateNameClass.java");
+        JavaFileObject source = JavaFileObjects.forResource("DuplicateNameClass.java");
+        Compilation compilation = Compiler.javac()
+                .withProcessors(new MidPointModelProcessor())
+                .compile(source);
 
-        CompilationSubject.assertThat(compilation).hadErrorContaining("Attribute name 'mail' is already used")
-                .inFile(JavaFileObjects.forResource("DuplicateNameClass.java"))
-                .onLine(32);
+        CompilationSubject.assertThat(compilation).failed();
+        CompilationSubject.assertThat(compilation).hadErrorCount(3);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Attribute name 'mail' is already used by field mail")
+                .inFile(source).onLine(35);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Attribute name 'MAIL' is already used by field mail")
+                .inFile(source).onLine(37);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Attribute name '__uid__' is ConnId's uid or name")
+                .inFile(source).onLine(39);
     }
 
     @Test

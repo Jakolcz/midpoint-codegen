@@ -135,6 +135,13 @@ public class FieldMeta {
         this.supported = supported;
     }
 
+    /**
+     * Whether the generator emits this attribute: it needs a supported type and a getter to read the value from.
+     */
+    public boolean isGenerated() {
+        return supported && getter != null;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (!(o instanceof FieldMeta fieldMeta)) return false;
