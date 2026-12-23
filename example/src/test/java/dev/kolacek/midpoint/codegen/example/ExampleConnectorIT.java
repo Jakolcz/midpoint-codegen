@@ -16,6 +16,7 @@
 
 package dev.kolacek.midpoint.codegen.example;
 
+import org.identityconnectors.framework.api.APIConfiguration;
 import org.identityconnectors.framework.api.ConnectorFacade;
 import org.identityconnectors.framework.api.ConnectorFacadeFactory;
 import org.identityconnectors.framework.api.ConnectorInfo;
@@ -46,11 +47,16 @@ class ExampleConnectorIT {
 
     @BeforeAll
     static void loadBundle() throws Exception {
-        URL bundle = Path.of(System.getProperty("bundle")).toUri().toURL();
+        String bundlePath = System.getProperty("bundle");
+        assertNotNull(bundlePath, "System property 'bundle' is not set; run 'mvn verify' or pass -Dbundle=<path to the JAR>");
+        URL bundle = Path.of(bundlePath).toUri().toURL();
         List<ConnectorInfo> connectors = ConnectorInfoManagerFactory.getInstance().getLocalManager(bundle).getConnectorInfos();
         assertEquals(1, connectors.size());
         assertEquals("CodeGen Example Connector", connectors.get(0).getConnectorDisplayName());
-        connector = ConnectorFacadeFactory.getInstance().newInstance(connectors.get(0).createDefaultAPIConfiguration());
+        APIConfiguration configuration = connectors.get(0).createDefaultAPIConfiguration();
+        // By default ConnId drops the objects that don't match the filter, which would hide a connector that ignores it
+        configuration.getResultsHandlerConfiguration().setFilteredResultsHandlerInValidationMode(true);
+        connector = ConnectorFacadeFactory.getInstance().newInstance(configuration);
     }
 
     @Test

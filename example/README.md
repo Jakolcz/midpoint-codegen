@@ -61,5 +61,26 @@ To see the connector in midPoint, copy `target/example-connector-1.0-SNAPSHOT.ja
 1. Replace `CompanyDirectory` with the client of your target system, and put its address and credentials in `ExampleConfiguration`.
 2. Replace `User` and `Group` with your own classes.
 3. Change the names in `pom.xml` and `Messages.properties`.
+4. If your connector needs libraries at runtime, such as an HTTP client or a JDBC driver, package them in `lib/` inside the JAR. Otherwise it fails with a `NoClassDefFoundError`. This plugin does it, and leaves out `provided` dependencies such as ConnId:
+
+   ```xml
+   <plugin>
+       <groupId>org.apache.maven.plugins</groupId>
+       <artifactId>maven-dependency-plugin</artifactId>
+       <version>3.8.1</version>
+       <executions>
+           <execution>
+               <phase>prepare-package</phase>
+               <goals>
+                   <goal>copy-dependencies</goal>
+               </goals>
+               <configuration>
+                   <includeScope>runtime</includeScope>
+                   <outputDirectory>${project.build.outputDirectory}/lib</outputDirectory>
+               </configuration>
+           </execution>
+       </executions>
+   </plugin>
+   ```
 
 CodeGen covers the schema and reading objects. To create, update or delete them, implement ConnId's `CreateOp`, `UpdateOp` and `DeleteOp` yourself.
