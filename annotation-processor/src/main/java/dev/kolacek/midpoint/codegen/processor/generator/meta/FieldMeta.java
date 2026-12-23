@@ -29,6 +29,10 @@ public class FieldMeta {
     private String getterName;
     private TypeName fieldType;
     private boolean required;
+    private boolean creatable;
+    private boolean updateable;
+    private boolean readable;
+    private boolean returnedByDefault;
     private boolean multivalued;
     private ExecutableElement getter;
     private EnumMeta enumMeta;
@@ -37,10 +41,14 @@ public class FieldMeta {
     private boolean supported;
     private VariableElement fieldElement;
 
-    public FieldMeta(String name, String getterName, boolean required) {
+    public FieldMeta(String name, String getterName, boolean required, boolean creatable, boolean updateable, boolean readable, boolean returnedByDefault) {
         this.name = name;
         this.getterName = getterName;
         this.required = required;
+        this.creatable = creatable;
+        this.updateable = updateable;
+        this.readable = readable;
+        this.returnedByDefault = returnedByDefault;
     }
 
     public String getName() {
@@ -61,6 +69,22 @@ public class FieldMeta {
 
     public boolean isRequired() {
         return required;
+    }
+
+    public boolean isCreatable() {
+        return creatable;
+    }
+
+    public boolean isUpdateable() {
+        return updateable;
+    }
+
+    public boolean isReadable() {
+        return readable;
+    }
+
+    public boolean isReturnedByDefault() {
+        return returnedByDefault;
     }
 
     public boolean isMultivalued() {

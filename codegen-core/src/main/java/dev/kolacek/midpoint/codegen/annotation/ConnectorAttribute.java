@@ -46,6 +46,37 @@ public @interface ConnectorAttribute {
     boolean required() default AnnotationDefaults.ConnectorAttribute.DEFAULT_REQUIRED;
 
     /**
+     * Whether the schema marks the attribute as writable when an object is created. The generated code doesn't enforce it.
+     *
+     * @return {@code false} if the attribute can't be set on create.
+     */
+    boolean creatable() default AnnotationDefaults.ConnectorAttribute.DEFAULT_CREATABLE;
+
+    /**
+     * Whether the schema marks the attribute as writable when an object is updated. The generated code doesn't enforce it.
+     *
+     * @return {@code false} if the attribute can't be changed on update.
+     */
+    boolean updateable() default AnnotationDefaults.ConnectorAttribute.DEFAULT_UPDATEABLE;
+
+    /**
+     * Whether the schema marks the attribute as readable. ConnId rejects an attribute that isn't readable but is returned
+     * by default, so {@code readable = false} without {@code returnedByDefault = false} is a compile error. The generated
+     * code doesn't enforce it: {@code connectorObjectBuilder} adds the value of an attribute that isn't readable too.
+     *
+     * @return {@code false} if the attribute can't be read.
+     */
+    boolean readable() default AnnotationDefaults.ConnectorAttribute.DEFAULT_READABLE;
+
+    /**
+     * Whether the schema marks the attribute as returned by default, without being asked for. The generated code doesn't
+     * enforce it: {@code connectorObjectBuilder} adds the value of an attribute that isn't returned by default too.
+     *
+     * @return {@code false} if the attribute is returned only when it is asked for.
+     */
+    boolean returnedByDefault() default AnnotationDefaults.ConnectorAttribute.DEFAULT_RETURNED_BY_DEFAULT;
+
+    /**
      * The name of the getter method for this attribute. If not specified, the default getter name will be used, following the JavaBean naming conventions.
      * <p>
      * For example, if the field is named {@code myField}, the default getter name will be {@code getMyField}.

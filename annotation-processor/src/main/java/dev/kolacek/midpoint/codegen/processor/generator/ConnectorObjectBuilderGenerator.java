@@ -95,12 +95,13 @@ public class ConnectorObjectBuilderGenerator {
                 // Error handling based on unsupportedTypePolicy and missingGetterPolicy is done in the preprocessor.
                 continue;
             }
-            objectClassInfoBuilderMethod.addStatement("builder.addAttributeInfo(new $T().setName($S).setRequired($L).setType($T.class).setMultiValued($L).build())",
+            objectClassInfoBuilderMethod.addStatement("builder.addAttributeInfo(new $T().setName($S).setRequired($L).setType($T.class).setMultiValued($L)$L.build())",
                     attributeInfoBuilderClass,
                     fieldMeta.getName(),
                     fieldMeta.isRequired(),
                     fieldMeta.getFieldType(),
-                    fieldMeta.isMultivalued());
+                    fieldMeta.isMultivalued(),
+                    falseFlags(fieldMeta));
 
             if (ConnectorModelPreprocessor.isOptional(getter.get().getReturnType())) {
                 connectorObjectBuilderMethod.add(PoetUtil.addOptionalAttributeBlock(fieldMeta, getter.get()));
@@ -130,6 +131,26 @@ public class ConnectorObjectBuilderGenerator {
                 .build();
 
         javaFile.writeTo(filer);
+    }
+
+    /**
+     * The setters of the flags that are false. ConnId's default is true, so the others don't need one.
+     */
+    private CodeBlock falseFlags(FieldMeta fieldMeta) {
+        CodeBlock.Builder setters = CodeBlock.builder();
+        if (!fieldMeta.isCreatable()) {
+            setters.add(".setCreateable(false)");
+        }
+        if (!fieldMeta.isUpdateable()) {
+            setters.add(".setUpdateable(false)");
+        }
+        if (!fieldMeta.isReadable()) {
+            setters.add(".setReadable(false)");
+        }
+        if (!fieldMeta.isReturnedByDefault()) {
+            setters.add(".setReturnedByDefault(false)");
+        }
+        return setters.build();
     }
 
     private FieldMeta findUidField(ClassMeta classMeta) {

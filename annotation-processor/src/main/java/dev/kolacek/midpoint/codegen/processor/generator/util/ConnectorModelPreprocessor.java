@@ -157,6 +157,10 @@ public class ConnectorModelPreprocessor {
                 if (misusesPasswordName(fieldMeta)) {
                     messagingService.error(fieldElement, "Attribute '%s' must be a single GuardedString", fieldMeta.getName());
                 }
+                if (!fieldMeta.isReadable() && fieldMeta.isReturnedByDefault()) {
+                    // AttributeInfo's constructor throws for this combination
+                    messagingService.error(fieldElement, "Attribute '%s' has readable = false, so it must also have returnedByDefault = false", fieldMeta.getName());
+                }
             }
             fieldMetas.add(fieldMeta);
         }
@@ -490,29 +494,42 @@ public class ConnectorModelPreprocessor {
      *     <li>name: the name of the field, either from the annotation or the field name</li>
      *     <li>getterName: the name of the getter method, either from the annotation or generated from the field name</li>
      *     <li>required: true if the field is annotated with ConnectorAttribute and required is true, false otherwise</li>
+     *     <li>creatable, updateable, readable, returnedByDefault: false if the field is annotated with ConnectorAttribute and the flag is false, true otherwise</li>
      * </ul>
      * </p>
      *
      * @param element the field element to create the FieldMeta from
-     * @return a FieldMeta object with the name, getterName, and required properties set
+     * @return a FieldMeta object with the name, getterName, required and the other flag properties set
      */
     private FieldMeta basicFieldMetaFromAnnotation(VariableElement element) {
         ConnectorAttribute annotation = element.getAnnotation(ConnectorAttribute.class);
 
         String fieldName;
         boolean required;
+        boolean creatable;
+        boolean updateable;
+        boolean readable;
+        boolean returnedByDefault;
         String getterName;
         if (annotation == null) {
             fieldName = element.getSimpleName().toString();
             required = AnnotationDefaults.ConnectorAttribute.DEFAULT_REQUIRED;
+            creatable = AnnotationDefaults.ConnectorAttribute.DEFAULT_CREATABLE;
+            updateable = AnnotationDefaults.ConnectorAttribute.DEFAULT_UPDATEABLE;
+            readable = AnnotationDefaults.ConnectorAttribute.DEFAULT_READABLE;
+            returnedByDefault = AnnotationDefaults.ConnectorAttribute.DEFAULT_RETURNED_BY_DEFAULT;
             getterName = getGetterName(element);
         } else {
             fieldName = annotation.value().isBlank() ? element.getSimpleName().toString() : annotation.value();
             required = annotation.required();
+            creatable = annotation.creatable();
+            updateable = annotation.updateable();
+            readable = annotation.readable();
+            returnedByDefault = annotation.returnedByDefault();
             getterName = annotation.getterName().isBlank() ? getGetterName(element) : annotation.getterName();
         }
 
-        return new FieldMeta(fieldName, getterName, required);
+        return new FieldMeta(fieldName, getterName, required, creatable, updateable, readable, returnedByDefault);
     }
 
     private String getGetterName(VariableElement element) {
