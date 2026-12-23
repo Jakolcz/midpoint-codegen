@@ -22,10 +22,13 @@
     <parent>
         <groupId>dev.kolacek.midpoint.codegen</groupId>
         <artifactId>midpoint-codegen</artifactId>
-        <version>1.0.1-SNAPSHOT</version>
+        <version>1.0.0-SNAPSHOT</version>
     </parent>
 
     <artifactId>annotation-processor</artifactId>
+
+    <!-- Not inherited from the parent, and Maven Central requires it -->
+    <name>annotation-processor</name>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
