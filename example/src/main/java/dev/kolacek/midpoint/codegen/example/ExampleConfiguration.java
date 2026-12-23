@@ -16,15 +16,32 @@
 
 package dev.kolacek.midpoint.codegen.example;
 
+import org.identityconnectors.framework.common.exceptions.ConfigurationException;
 import org.identityconnectors.framework.spi.AbstractConfiguration;
+import org.identityconnectors.framework.spi.ConfigurationProperty;
 
 /**
- * The example has nothing to configure. The address and credentials of your target system go here.
+ * The address and credentials of your target system go here.
+ * <p>
+ * Keep at least one property: midPoint fails on a connector without any, and then registers no ConnId connector at all.
  */
 public class ExampleConfiguration extends AbstractConfiguration {
 
+    private String emailDomain = "example.com";
+
+    @ConfigurationProperty(displayMessageKey = "emailDomain.display", helpMessageKey = "emailDomain.help", required = true)
+    public String getEmailDomain() {
+        return emailDomain;
+    }
+
+    public void setEmailDomain(String emailDomain) {
+        this.emailDomain = emailDomain;
+    }
+
     @Override
     public void validate() {
-        // Nothing to check
+        if (emailDomain == null || emailDomain.isBlank()) {
+            throw new ConfigurationException("The email domain is missing");
+        }
     }
 }
