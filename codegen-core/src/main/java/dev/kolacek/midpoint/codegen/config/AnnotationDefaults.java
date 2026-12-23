@@ -16,23 +16,43 @@
 
 package dev.kolacek.midpoint.codegen.config;
 
+/**
+ * Default values of the annotation attributes, shared by the annotations and the annotation processor.
+ */
 public final class AnnotationDefaults {
 
     private AnnotationDefaults() {
     }
 
+    /**
+     * Defaults of {@link dev.kolacek.midpoint.codegen.annotation.ConnectorModel}.
+     */
     public static final class ConnectorModel {
         private ConnectorModel() {
         }
 
+        /**
+         * Default {@link dev.kolacek.midpoint.codegen.annotation.ConnectorModel#objectClassType()}, which is
+         * {@link org.identityconnectors.framework.common.objects.ObjectClass#ACCOUNT_NAME}.
+         */
         public static final String OBJECT_CLASS_TYPE = "__ACCOUNT__";
+        /**
+         * Default {@link dev.kolacek.midpoint.codegen.annotation.ConnectorModel#suffix()}: {@code MyClass} generates
+         * {@code MyClassBuilders}.
+         */
         public static final String SUFFIX = "Builders";
     }
 
+    /**
+     * Defaults of {@link dev.kolacek.midpoint.codegen.annotation.ConnectorAttribute}.
+     */
     public static final class ConnectorAttribute {
         private ConnectorAttribute() {
         }
 
+        /**
+         * Default {@link dev.kolacek.midpoint.codegen.annotation.ConnectorAttribute#required()}: attributes aren't required.
+         */
         public static final boolean DEFAULT_REQUIRED = false;
     }
 }
