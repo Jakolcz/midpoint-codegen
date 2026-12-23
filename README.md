@@ -13,7 +13,7 @@ Java 17 or newer. Add `codegen-core` (the annotations) as a dependency and `anno
     <dependency>
         <groupId>dev.kolacek.midpoint.codegen</groupId>
         <artifactId>codegen-core</artifactId>
-        <version>1.0.0</version>
+        <version>1.1.0</version>
     </dependency>
 </dependencies>
 
@@ -27,7 +27,7 @@ Java 17 or newer. Add `codegen-core` (the annotations) as a dependency and `anno
                     <path>
                         <groupId>dev.kolacek.midpoint.codegen</groupId>
                         <artifactId>annotation-processor</artifactId>
-                        <version>1.0.0</version>
+                        <version>1.1.0</version>
                     </path>
                 </annotationProcessorPaths>
             </configuration>
