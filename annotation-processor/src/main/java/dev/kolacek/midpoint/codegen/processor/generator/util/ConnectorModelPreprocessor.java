@@ -46,6 +46,7 @@ import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
 import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
+import java.lang.annotation.IncompleteAnnotationException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.ZonedDateTime;
@@ -61,6 +62,8 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 public class ConnectorModelPreprocessor {
@@ -506,30 +509,37 @@ public class ConnectorModelPreprocessor {
 
         String fieldName;
         boolean required;
-        boolean creatable;
-        boolean updateable;
-        boolean readable;
-        boolean returnedByDefault;
         String getterName;
         if (annotation == null) {
             fieldName = element.getSimpleName().toString();
             required = AnnotationDefaults.ConnectorAttribute.DEFAULT_REQUIRED;
-            creatable = AnnotationDefaults.ConnectorAttribute.DEFAULT_CREATABLE;
-            updateable = AnnotationDefaults.ConnectorAttribute.DEFAULT_UPDATEABLE;
-            readable = AnnotationDefaults.ConnectorAttribute.DEFAULT_READABLE;
-            returnedByDefault = AnnotationDefaults.ConnectorAttribute.DEFAULT_RETURNED_BY_DEFAULT;
             getterName = getGetterName(element);
         } else {
             fieldName = annotation.value().isBlank() ? element.getSimpleName().toString() : annotation.value();
             required = annotation.required();
-            creatable = annotation.creatable();
-            updateable = annotation.updateable();
-            readable = annotation.readable();
-            returnedByDefault = annotation.returnedByDefault();
             getterName = annotation.getterName().isBlank() ? getGetterName(element) : annotation.getterName();
         }
 
-        return new FieldMeta(fieldName, getterName, required, creatable, updateable, readable, returnedByDefault);
+        FieldMeta fieldMeta = new FieldMeta(fieldName, getterName, required);
+        if (annotation != null) {
+            setFlag(annotation::creatable, fieldMeta::setCreatable);
+            setFlag(annotation::updateable, fieldMeta::setUpdateable);
+            setFlag(annotation::readable, fieldMeta::setReadable);
+            setFlag(annotation::returnedByDefault, fieldMeta::setReturnedByDefault);
+        }
+        return fieldMeta;
+    }
+
+    /**
+     * Keeps the default of a flag that the model's codegen-core doesn't have yet: 1.0.0 has none of them, and users can
+     * upgrade the processor without it.
+     */
+    private static void setFlag(BooleanSupplier flag, Consumer<Boolean> setter) {
+        try {
+            setter.accept(flag.getAsBoolean());
+        } catch (IncompleteAnnotationException e) {
+            // Not in the codegen-core on the compile classpath, so the model can't have set it
+        }
     }
 
     private String getGetterName(VariableElement element) {

@@ -712,6 +712,27 @@ public class ProcessorFixesTest {
                 .inFile(source).onLine(34);
     }
 
+    @Test
+    public void codegenCoreWithoutTheFlags() {
+        // @ConnectorAttribute of codegen-core 1.0.0, which users can upgrade separately from the processor
+        JavaFileObject oldAnnotation = JavaFileObjects.forSourceLines("dev.kolacek.midpoint.codegen.annotation.ConnectorAttribute",
+                "package dev.kolacek.midpoint.codegen.annotation;",
+                "public @interface ConnectorAttribute {",
+                "    String value() default \"\";",
+                "    boolean required() default false;",
+                "    String getterName() default \"\";",
+                "}");
+        Compilation compilation = Compiler.javac()
+                .withProcessors(new MidPointModelProcessor())
+                .compile(oldAnnotation, JavaFileObjects.forResource("OptionalClass.java"));
+
+        CompilationSubject.assertThat(compilation).succeeded();
+        CompilationSubject.assertThat(compilation)
+                .generatedSourceFile("dev.kolacek.generator.test.OptionalClassBuilders")
+                .contentsAsUtf8String()
+                .contains("setName(\"nickname\").setRequired(true).setType(String.class).setMultiValued(false).build()");
+    }
+
     private static void assertAttributeInfo(ObjectClassInfo info, String name, Class<?> type, boolean multivalued) {
         AttributeInfo attributeInfo = attributeInfo(info, name);
         Assertions.assertEquals(type, attributeInfo.getType(), name);
