@@ -36,6 +36,8 @@ Java 17 or newer. Add `codegen-core` (the annotations) as a dependency and `anno
 </build>
 ```
 
+If you use Lombok, list it before `annotation-processor`. Otherwise its getters don't exist yet when CodeGen looks for them.
+
 ## Usage
 
 Annotate the class that holds one object of the target system:
@@ -85,6 +87,7 @@ The processor generates `UserBuilders` in the same package (with Maven, under `t
 package com.example.connector.model;
 
 import java.time.ZonedDateTime;
+import java.util.Collection;
 import java.util.Optional;
 import org.identityconnectors.framework.common.objects.AttributeInfoBuilder;
 import org.identityconnectors.framework.common.objects.ConnectorObjectBuilder;
@@ -112,14 +115,30 @@ public class UserBuilders {
             return builder;
         }
         builder.setUid(data.getId()).setName(data.getLogin());
-        builder.addAttribute("id", data.getId());
-        builder.addAttribute("login", data.getLogin());
-        builder.addAttribute("mail", data.getEmail());
-        builder.addAttribute("enabled", data.isEnabled());
-        if (data.getStatus() != null) {
-            builder.addAttribute("status", data.getStatus().name());
+        Object idValue = data.getId();
+        if (idValue != null) {
+            builder.addAttribute("id", idValue);
         }
-        builder.addAttribute("groups", data.getGroups());
+        Object loginValue = data.getLogin();
+        if (loginValue != null) {
+            builder.addAttribute("login", loginValue);
+        }
+        Object emailValue = data.getEmail();
+        if (emailValue != null) {
+            builder.addAttribute("mail", emailValue);
+        }
+        builder.addAttribute("enabled", data.isEnabled());
+        User.Status statusValue = data.getStatus();
+        if (statusValue != null) {
+            String statusString = statusValue.name();
+            if (statusString != null) {
+                builder.addAttribute("status", statusString);
+            }
+        }
+        Collection<?> groupsValue = data.getGroups();
+        if (groupsValue != null) {
+            builder.addAttribute("groups", groupsValue);
+        }
         Optional<ZonedDateTime> lastLoginOptional = data.getLastLogin();
         if (lastLoginOptional != null && lastLoginOptional.isPresent()) {
             builder.addAttribute("lastLogin", lastLoginOptional.get());
@@ -159,47 +178,60 @@ All annotations are in `dev.kolacek.midpoint.codegen.annotation`.
 
 | Attribute | Default | Meaning |
 |---|---|---|
-| `objectClassType` | `__ACCOUNT__` | Object class. `__ACCOUNT__`, `__GROUP__` and `__ALL__` map to ConnId's `ObjectClass.ACCOUNT`, `GROUP` and `ALL`; any other value becomes `new ObjectClass("<value>")`. |
+| `objectClassType` | `__ACCOUNT__` | Object class. `__ACCOUNT__` and `__GROUP__` map to ConnId's `ObjectClass.ACCOUNT` and `GROUP`; any other value becomes `new ObjectClass("<value>")`. `__ALL__` and a blank value are errors. |
 | `suffix` | `Builders` | Suffix of the generated class name. |
 | `packageName` | package of the class | Package of the generated class. See [Access](#access). |
 | `missingGetterPolicy` | `WARNING` | What to do with a field that has no getter. See [Reporting policies](#reporting-policies). |
 | `unsupportedTypePolicy` | `WARNING` | What to do with a field of an unsupported type. See [Reporting policies](#reporting-policies). |
 
-Every non-static field declared in the class itself becomes an attribute, unless it has `@IgnoreAttribute`. Inherited fields aren't processed. The generated code reads each field through its getter, which must be declared in the same class and take no parameters.
+Every non-static field declared in the class itself becomes an attribute, unless it has `@IgnoreAttribute`. Inherited fields are left out, and a warning lists them; `@IgnoreAttribute` on an inherited field silences it. The generated code reads each field through its getter, which must be declared in the same class and take no parameters.
 
 **`@ConnectorAttribute`** (field), optional:
 
 | Attribute | Default | Meaning |
 |---|---|---|
-| `value` | field name | Attribute name. |
-| `required` | `false` | Marks the attribute as required in the schema. The generated code doesn't enforce it: an empty `Optional` adds no attribute. |
+| `value` | field name | Attribute name. See [Attribute names](#attribute-names). |
+| `required` | `false` | Marks the attribute as required in the schema. The generated code doesn't enforce it: a `null` value or an empty `Optional` adds no attribute. |
 | `getterName` | JavaBean getter | Getter to read the value with. The default for `email` is `getEmail`, and `isEnabled` for a primitive `boolean enabled`. |
 
 **`@UidField`** and **`@NameField`** (field): the field whose value becomes the object's `Uid` and `Name`. See [Uid and name](#uid-and-name).
 
-**`@EnumAttribute`** (field): `toStringMethod`, default `name`, is the no-argument method called on the enum value to get the attribute's `String`.
+**`@EnumAttribute`** (field): `toStringMethod`, default `name`, is the no-argument instance method of the enum that gives the attribute's `String`.
 
 **`@IgnoreAttribute`** (field): leave the field out.
 
+### Attribute names
+
+- Two attributes of a class can't have the same name, also when only upper and lower case differ.
+- Only a `String` `@UidField` may be named `__UID__`, and only a `String` `@NameField` may be named `__NAME__`, in exactly that case.
+- `__PASSWORD__` and `__CURRENT_PASSWORD__` must be a single `GuardedString`.
+
+The processor reports an error otherwise.
+
 ### Types
 
-| Field type | Attribute |
+The return type of the getter decides, not the type of the field:
+
+| Getter type | Attribute |
 |---|---|
 | `String`, `char`/`Character`, `int`/`Integer`, `long`/`Long`, `float`/`Float`, `double`/`Double`, `boolean`/`Boolean`, `byte`/`Byte`, `BigInteger`, `BigDecimal`, `ZonedDateTime`, `GuardedString`, `GuardedByteArray` | single-valued, same type |
 | `byte[]` | single-valued binary `byte[]` |
-| enum | single-valued `String`, from the `@EnumAttribute` method; a `null` value adds no attribute |
-| `T[]`, `List<T>`, `Set<T>`, where `T` is one of the types above but not an enum | multivalued `T` |
-| `Optional<T>`, where `T` is a single-valued type above | single-valued `T`, added only when the `Optional` is non-null and present |
+| enum | single-valued `String`, from the `@EnumAttribute` method |
+| `T[]`, or any `Collection<T>` such as `List<T>`, `Set<T>` or `ArrayList<T>`, where `T` is one of the types above but not an enum | multivalued `T` |
+| `Optional<T>`, where `T` is a single-valued type above | single-valued `T` |
 
-`Optional` works as the field type or as the getter's return type. When the getter returns an `Optional`, its `T` decides the attribute type, not the field's. `OptionalInt`, `OptionalLong` and `OptionalDouble` aren't unwrapped and are unsupported, as are `char[]`, type variables, other collection types such as `ArrayList` or `Collection`, and any type not in the table. An unsupported field is reported according to `unsupportedTypePolicy` and left out of both generated methods.
+A `null` value adds no attribute, and neither does an empty `Optional` or an enum whose `@EnumAttribute` method returns `null`. An empty array or collection adds an attribute with no values.
+
+`OptionalInt`, `OptionalLong` and `OptionalDouble` aren't unwrapped and are unsupported, as are `char[]`, type variables, and any type not in the table. An unsupported field is reported according to `unsupportedTypePolicy` and left out of both generated methods.
 
 ### Uid and name
 
 - A class must have exactly one `@UidField` and exactly one `@NameField`. They may be on the same field.
-- Neither the field nor its getter may be an array (`byte[]` included), an `Iterable`, an `Optional` or `OptionalInt`/`OptionalLong`/`OptionalDouble`.
+- The getter must return a single value: no array (`byte[]` included), `Iterable`, `Optional` or `OptionalInt`/`OptionalLong`/`OptionalDouble`.
+- The getter can't return a ConnId `Uid`, `Name` or other `Attribute`, a record, or a type without its own `toString()`. For a record such as `UserId(String value)`, return `id.value()`. To set a `Uid` with a revision, call `setUid` on the builder you get back.
 - Both need a getter, whatever `missingGetterPolicy` says.
-- A `String` value is passed as it is, and so is a ConnId `Uid` for the uid and a `Name` for the name. Anything else is converted to a `String`: primitives with `String.valueOf`, enums with their `@EnumAttribute` method, other objects with `Objects.toString(value, null)`.
-- Both fields are also added as ordinary attributes, like `id` and `login` in the example above.
+- A `String` value is passed as it is. Anything else is converted to a `String`: primitives with `String.valueOf`, enums with their `@EnumAttribute` method, other objects with `Objects.toString(value, null)`.
+- Both fields are also added as ordinary attributes, like `id` and `login` in the example above. A field of an unsupported type, such as `UUID`, is only the uid or name.
 
 ### Reporting policies
 
@@ -215,7 +247,7 @@ Every non-static field declared in the class itself becomes an attribute, unless
 
 ### Access
 
-The generated class calls the model class and its getters, and uses the enums of enum attributes. None of them, nor any class they're nested in, may be `private`. When `packageName` puts the generated class in another package, they must all be `public`. The processor reports an error otherwise.
+The generated class calls the model class and the getters of its attributes, uid and name, and uses the enums of enum attributes. None of them, nor any class they're nested in, may be `private`. When `packageName` puts the generated class in another package, they must all be `public`. The processor reports an error otherwise.
 
 ## License
 
