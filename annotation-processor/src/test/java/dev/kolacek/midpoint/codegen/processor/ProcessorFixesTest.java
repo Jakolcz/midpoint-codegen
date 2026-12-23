@@ -23,6 +23,7 @@ import com.google.common.truth.StringSubject;
 import com.google.testing.compile.JavaFileObjects;
 import dev.kolacek.midpoint.codegen.annotation.ConnectorModel;
 import org.identityconnectors.framework.common.objects.*;
+import org.identityconnectors.framework.common.objects.AttributeInfo.Flags;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -36,6 +37,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
 public class ProcessorFixesTest {
 
@@ -668,6 +670,67 @@ public class ProcessorFixesTest {
     @Test
     public void nonPublicGetterOfALeftOutField() {
         compileAndRecompile("UnusedGetterClass.java");
+    }
+
+    @Test
+    public void attributeFlags() throws Exception {
+        Compilation compilation = compileAndRecompile("AttributeFlagsClass.java");
+        CompilationSubject.assertThat(compilation).hadWarningCount(0);
+        StringSubject generated = CompilationSubject.assertThat(compilation)
+                .generatedSourceFile("dev.kolacek.generator.test.AttributeFlagsClassBuilders")
+                .contentsAsUtf8String();
+        // Flags left at their default give no setter, with and without @ConnectorAttribute
+        generated.contains("new AttributeInfoBuilder().setName(\"login\").setRequired(false).setType(String.class).setMultiValued(false).build()");
+        generated.contains("new AttributeInfoBuilder().setName(\"email\").setRequired(true).setType(String.class).setMultiValued(false).build()");
+        ClassLoader loader = classLoader(compilation);
+        Class<?> model = loader.loadClass("dev.kolacek.generator.test.AttributeFlagsClass");
+        Class<?> builders = loader.loadClass("dev.kolacek.generator.test.AttributeFlagsClassBuilders");
+
+        ObjectClassInfo info = ((ObjectClassInfoBuilder) builders.getMethod("objectClassInfoBuilder").invoke(null)).build();
+        Assertions.assertEquals(Set.of(Flags.NOT_CREATABLE, Flags.NOT_UPDATEABLE), attributeInfo(info, Uid.NAME).getFlags());
+        Assertions.assertEquals(Set.of(), attributeInfo(info, "login").getFlags());
+        Assertions.assertEquals(Set.of(Flags.REQUIRED), attributeInfo(info, "email").getFlags());
+        Assertions.assertEquals(Set.of(Flags.NOT_CREATABLE), attributeInfo(info, "notCreatable").getFlags());
+        Assertions.assertEquals(Set.of(Flags.NOT_UPDATEABLE), attributeInfo(info, "notUpdateable").getFlags());
+        Assertions.assertEquals(Set.of(Flags.NOT_RETURNED_BY_DEFAULT), attributeInfo(info, "notReturned").getFlags());
+        Assertions.assertEquals(Set.of(Flags.NOT_READABLE, Flags.NOT_RETURNED_BY_DEFAULT), attributeInfo(info, "notReadable").getFlags());
+
+        // The flags don't filter the values
+        ConnectorObject object = ((ConnectorObjectBuilder) builders.getMethod("connectorObjectBuilder", model)
+                .invoke(null, model.getConstructor().newInstance())).build();
+        for (AttributeInfo attributeInfo : info.getAttributeInfo()) {
+            Assertions.assertNotNull(object.getAttributeByName(attributeInfo.getName()), attributeInfo.getName());
+        }
+    }
+
+    @Test
+    public void notReadableButReturnedByDefault() {
+        JavaFileObject source = JavaFileObjects.forResource("NotReadableClass.java");
+        Compilation compilation = compileFailing("NotReadableClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Attribute 'pin' has readable = false, so it must also have returnedByDefault = false")
+                .inFile(source).onLine(34);
+    }
+
+    @Test
+    public void codegenCoreWithoutTheFlags() {
+        // @ConnectorAttribute of codegen-core 1.0.0, which users can upgrade separately from the processor
+        JavaFileObject oldAnnotation = JavaFileObjects.forSourceLines("dev.kolacek.midpoint.codegen.annotation.ConnectorAttribute",
+                "package dev.kolacek.midpoint.codegen.annotation;",
+                "public @interface ConnectorAttribute {",
+                "    String value() default \"\";",
+                "    boolean required() default false;",
+                "    String getterName() default \"\";",
+                "}");
+        Compilation compilation = Compiler.javac()
+                .withProcessors(new MidPointModelProcessor())
+                .compile(oldAnnotation, JavaFileObjects.forResource("OptionalClass.java"));
+
+        CompilationSubject.assertThat(compilation).succeeded();
+        CompilationSubject.assertThat(compilation)
+                .generatedSourceFile("dev.kolacek.generator.test.OptionalClassBuilders")
+                .contentsAsUtf8String()
+                .contains("setName(\"nickname\").setRequired(true).setType(String.class).setMultiValued(false).build()");
     }
 
     private static void assertAttributeInfo(ObjectClassInfo info, String name, Class<?> type, boolean multivalued) {

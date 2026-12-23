@@ -46,6 +46,7 @@ import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
 import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
+import java.lang.annotation.IncompleteAnnotationException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.ZonedDateTime;
@@ -61,6 +62,8 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 public class ConnectorModelPreprocessor {
@@ -156,6 +159,10 @@ public class ConnectorModelPreprocessor {
                 }
                 if (misusesPasswordName(fieldMeta)) {
                     messagingService.error(fieldElement, "Attribute '%s' must be a single GuardedString", fieldMeta.getName());
+                }
+                if (!fieldMeta.isReadable() && fieldMeta.isReturnedByDefault()) {
+                    // AttributeInfo's constructor throws for this combination
+                    messagingService.error(fieldElement, "Attribute '%s' has readable = false, so it must also have returnedByDefault = false", fieldMeta.getName());
                 }
             }
             fieldMetas.add(fieldMeta);
@@ -490,11 +497,12 @@ public class ConnectorModelPreprocessor {
      *     <li>name: the name of the field, either from the annotation or the field name</li>
      *     <li>getterName: the name of the getter method, either from the annotation or generated from the field name</li>
      *     <li>required: true if the field is annotated with ConnectorAttribute and required is true, false otherwise</li>
+     *     <li>creatable, updateable, readable, returnedByDefault: false if the field is annotated with ConnectorAttribute and the flag is false, true otherwise</li>
      * </ul>
      * </p>
      *
      * @param element the field element to create the FieldMeta from
-     * @return a FieldMeta object with the name, getterName, and required properties set
+     * @return a FieldMeta object with the name, getterName, required and the other flag properties set
      */
     private FieldMeta basicFieldMetaFromAnnotation(VariableElement element) {
         ConnectorAttribute annotation = element.getAnnotation(ConnectorAttribute.class);
@@ -512,7 +520,26 @@ public class ConnectorModelPreprocessor {
             getterName = annotation.getterName().isBlank() ? getGetterName(element) : annotation.getterName();
         }
 
-        return new FieldMeta(fieldName, getterName, required);
+        FieldMeta fieldMeta = new FieldMeta(fieldName, getterName, required);
+        if (annotation != null) {
+            setFlag(annotation::creatable, fieldMeta::setCreatable);
+            setFlag(annotation::updateable, fieldMeta::setUpdateable);
+            setFlag(annotation::readable, fieldMeta::setReadable);
+            setFlag(annotation::returnedByDefault, fieldMeta::setReturnedByDefault);
+        }
+        return fieldMeta;
+    }
+
+    /**
+     * Keeps the default of a flag that the model's codegen-core doesn't have yet: 1.0.0 has none of them, and users can
+     * upgrade the processor without it.
+     */
+    private static void setFlag(BooleanSupplier flag, Consumer<Boolean> setter) {
+        try {
+            setter.accept(flag.getAsBoolean());
+        } catch (IncompleteAnnotationException e) {
+            // Not in the codegen-core on the compile classpath, so the model can't have set it
+        }
     }
 
     private String getGetterName(VariableElement element) {

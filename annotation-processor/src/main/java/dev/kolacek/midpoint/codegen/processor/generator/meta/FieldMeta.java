@@ -17,6 +17,7 @@
 package dev.kolacek.midpoint.codegen.processor.generator.meta;
 
 import com.palantir.javapoet.TypeName;
+import dev.kolacek.midpoint.codegen.config.AnnotationDefaults;
 
 import javax.annotation.Nullable;
 import javax.lang.model.element.ExecutableElement;
@@ -29,6 +30,10 @@ public class FieldMeta {
     private String getterName;
     private TypeName fieldType;
     private boolean required;
+    private boolean creatable = AnnotationDefaults.ConnectorAttribute.DEFAULT_CREATABLE;
+    private boolean updateable = AnnotationDefaults.ConnectorAttribute.DEFAULT_UPDATEABLE;
+    private boolean readable = AnnotationDefaults.ConnectorAttribute.DEFAULT_READABLE;
+    private boolean returnedByDefault = AnnotationDefaults.ConnectorAttribute.DEFAULT_RETURNED_BY_DEFAULT;
     private boolean multivalued;
     private ExecutableElement getter;
     private EnumMeta enumMeta;
@@ -61,6 +66,38 @@ public class FieldMeta {
 
     public boolean isRequired() {
         return required;
+    }
+
+    public boolean isCreatable() {
+        return creatable;
+    }
+
+    public void setCreatable(boolean creatable) {
+        this.creatable = creatable;
+    }
+
+    public boolean isUpdateable() {
+        return updateable;
+    }
+
+    public void setUpdateable(boolean updateable) {
+        this.updateable = updateable;
+    }
+
+    public boolean isReadable() {
+        return readable;
+    }
+
+    public void setReadable(boolean readable) {
+        this.readable = readable;
+    }
+
+    public boolean isReturnedByDefault() {
+        return returnedByDefault;
+    }
+
+    public void setReturnedByDefault(boolean returnedByDefault) {
+        this.returnedByDefault = returnedByDefault;
     }
 
     public boolean isMultivalued() {

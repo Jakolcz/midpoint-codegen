@@ -192,7 +192,13 @@ Every non-static field declared in the class itself becomes an attribute, unless
 |---|---|---|
 | `value` | field name | Attribute name. See [Attribute names](#attribute-names). |
 | `required` | `false` | Marks the attribute as required in the schema. The generated code doesn't enforce it: a `null` value or an empty `Optional` adds no attribute. |
+| `creatable` | `true` | `false` marks the attribute in the schema as not writable on create. |
+| `updateable` | `true` | `false` marks the attribute in the schema as not writable on update. |
+| `readable` | `true` | `false` marks the attribute in the schema as not readable. It needs `returnedByDefault = false` too, because ConnId rejects the schema otherwise; the processor reports an error. |
+| `returnedByDefault` | `true` | `false` marks the attribute in the schema as returned only when it's asked for. |
 | `getterName` | JavaBean getter | Getter to read the value with. The default for `email` is `getEmail`, and `isEnabled` for a primitive `boolean enabled`. |
+
+`creatable`, `updateable`, `readable` and `returnedByDefault` only describe the schema, like `required`. `connectorObjectBuilder(data)` still adds the value of such an attribute.
 
 **`@UidField`** and **`@NameField`** (field): the field whose value becomes the object's `Uid` and `Name`. See [Uid and name](#uid-and-name).
 

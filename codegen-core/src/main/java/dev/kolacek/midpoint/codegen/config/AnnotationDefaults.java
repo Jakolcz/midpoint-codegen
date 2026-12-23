@@ -54,5 +54,21 @@ public final class AnnotationDefaults {
          * Default {@link dev.kolacek.midpoint.codegen.annotation.ConnectorAttribute#required()}: attributes aren't required.
          */
         public static final boolean DEFAULT_REQUIRED = false;
+        /**
+         * Default {@link dev.kolacek.midpoint.codegen.annotation.ConnectorAttribute#creatable()}: attributes can be set on create.
+         */
+        public static final boolean DEFAULT_CREATABLE = true;
+        /**
+         * Default {@link dev.kolacek.midpoint.codegen.annotation.ConnectorAttribute#updateable()}: attributes can be changed on update.
+         */
+        public static final boolean DEFAULT_UPDATEABLE = true;
+        /**
+         * Default {@link dev.kolacek.midpoint.codegen.annotation.ConnectorAttribute#readable()}: attributes can be read.
+         */
+        public static final boolean DEFAULT_READABLE = true;
+        /**
+         * Default {@link dev.kolacek.midpoint.codegen.annotation.ConnectorAttribute#returnedByDefault()}: attributes are returned by default.
+         */
+        public static final boolean DEFAULT_RETURNED_BY_DEFAULT = true;
     }
 }
