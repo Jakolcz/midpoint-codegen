@@ -16,11 +16,9 @@
 
 package dev.kolacek.midpoint.codegen.processor.generator.meta;
 
-import java.util.Objects;
-
 public class EnumMeta {
 
-    private String toStringMethod;
+    private final String toStringMethod;
 
     public EnumMeta(String toStringMethod) {
         this.toStringMethod = toStringMethod;
@@ -28,27 +26,5 @@ public class EnumMeta {
 
     public String getToStringMethod() {
         return toStringMethod;
-    }
-
-    public void setToStringMethod(String toStringMethod) {
-        this.toStringMethod = toStringMethod;
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (!(o instanceof EnumMeta enumMeta)) return false;
-        return Objects.equals(toStringMethod, enumMeta.toStringMethod);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hashCode(toStringMethod);
-    }
-
-    @Override
-    public String toString() {
-        return "EnumMeta{" +
-                "toStringMethod='" + toStringMethod + '\'' +
-                '}';
     }
 }

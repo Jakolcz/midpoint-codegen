@@ -37,10 +37,6 @@ public class MessagingService {
         this.log(Diagnostic.Kind.WARNING, e, msg, args);
     }
 
-    public void note(@Nullable Element e, String msg, Object... args) {
-        this.log(Diagnostic.Kind.NOTE, e, msg, args);
-    }
-
     public void log(Diagnostic.Kind kind, @Nullable Element e, String msg, Object... args) {
         messager.printMessage(kind, String.format(msg, args), e);
     }
