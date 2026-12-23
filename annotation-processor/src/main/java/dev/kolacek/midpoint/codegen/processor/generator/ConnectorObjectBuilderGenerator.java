@@ -18,7 +18,6 @@ package dev.kolacek.midpoint.codegen.processor.generator;
 
 import com.palantir.javapoet.*;
 import dev.kolacek.midpoint.codegen.processor.MessagingService;
-import dev.kolacek.midpoint.codegen.processor.generator.exception.MissingGetterException;
 import dev.kolacek.midpoint.codegen.processor.generator.exception.MissingIdentifierFieldException;
 import dev.kolacek.midpoint.codegen.processor.generator.meta.ClassMeta;
 import dev.kolacek.midpoint.codegen.processor.generator.meta.FieldMeta;
@@ -142,15 +141,10 @@ public class ConnectorObjectBuilderGenerator {
     }
 
     private FieldMeta findIdentifierField(ClassMeta classMeta, Predicate<FieldMeta> filter, String fieldName) {
-        FieldMeta field = classMeta.getFields().stream()
-                .filter(filter)
+        return classMeta.getFields().stream()
+                .filter(filter.and(field -> field.getGetter().isPresent()))
                 .findFirst()
                 .orElseThrow(() -> new MissingIdentifierFieldException(fieldName));
-        if (field.getGetter().isEmpty()) {
-            throw new MissingGetterException(field.getFieldElement(),
-                    "Missing getter " + field.getGetterName() + " for " + fieldName + " field " + field.getName());
-        }
-        return field;
     }
 
     /**

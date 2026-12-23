@@ -180,23 +180,26 @@ public class ConnectorModelPreprocessor {
     }
 
     /**
-     * ConnId rejects a password that isn't a single GuardedString, but compares these names exactly, so
-     * {@code __password__} is an ordinary attribute.
+     * ConnId accepts only a single GuardedString as a password. It checks that only for the exact names, but looks the
+     * password up ignoring case, so reading a String {@code __password__} throws.
      */
     private boolean misusesPasswordName(FieldMeta fieldMeta) {
-        return Set.of(OperationalAttributes.PASSWORD_NAME, OperationalAttributes.CURRENT_PASSWORD_NAME).contains(fieldMeta.getName())
+        return (OperationalAttributes.PASSWORD_NAME.equalsIgnoreCase(fieldMeta.getName()) || OperationalAttributes.CURRENT_PASSWORD_NAME.equalsIgnoreCase(fieldMeta.getName()))
                 && (fieldMeta.isMultivalued() || !TypeName.get(GuardedString.class).equals(fieldMeta.getFieldType()));
     }
 
     public FieldMeta prepareFieldMeta(VariableElement fieldElement, ConnectorModel annotation) {
         FieldMeta fieldMeta = basicFieldMetaFromAnnotation(fieldElement);
         fieldMeta.setFieldElement(fieldElement);
+        fieldMeta.setUidField(fieldElement.getAnnotation(UidField.class) != null);
+        fieldMeta.setNameField(fieldElement.getAnnotation(NameField.class) != null);
         ExecutableElement getterElement = findGetter(fieldMeta.getGetterName(), fieldElement);
         ReportingPolicy missingGetterPolicy = annotation.missingGetterPolicy();
 
         if (getterElement == null) {
             String message = "Missing getter method for field '%s'. Expected getter name: '%s'.";
-            if (missingGetterPolicy == ReportingPolicy.ERROR) {
+            // Every object needs a uid and a name, so their getters are required whatever the policy
+            if (missingGetterPolicy == ReportingPolicy.ERROR || fieldMeta.isUidField() || fieldMeta.isNameField()) {
                 messagingService.error(fieldElement, message, fieldElement.getSimpleName(), fieldMeta.getGetterName());
             } else if (missingGetterPolicy == ReportingPolicy.WARNING) {
                 messagingService.warn(fieldElement, message, fieldElement.getSimpleName(), fieldMeta.getGetterName());
@@ -205,8 +208,6 @@ public class ConnectorModelPreprocessor {
             fieldMeta.setGetter(getterElement);
         }
 
-        fieldMeta.setUidField(fieldElement.getAnnotation(UidField.class) != null);
-        fieldMeta.setNameField(fieldElement.getAnnotation(NameField.class) != null);
         handleTypeInfo(fieldMeta, fieldElement, annotation.unsupportedTypePolicy());
 
         return fieldMeta;
@@ -533,12 +534,13 @@ public class ConnectorModelPreprocessor {
         classMeta.setPackageName(elementUtils.getPackageOf(classElement).getQualifiedName().toString());
 
         String generatedClassNameSuffix = annotation.suffix().isBlank() ? AnnotationDefaults.ConnectorModel.SUFFIX : annotation.suffix();
-        if (!SourceVersion.isIdentifier(classMeta.getClassName() + generatedClassNameSuffix)) {
+        String generatedClassName = classMeta.getClassName() + generatedClassNameSuffix;
+        if (!SourceVersion.isIdentifier(generatedClassName) || SourceVersion.isKeyword(generatedClassName)) {
             messagingService.error(classElement, "suffix '%s' doesn't give a valid class name", generatedClassNameSuffix);
             // JavaPoet throws for an invalid name, and with the default the other problems are still reported
-            generatedClassNameSuffix = AnnotationDefaults.ConnectorModel.SUFFIX;
+            generatedClassName = classMeta.getClassName() + AnnotationDefaults.ConnectorModel.SUFFIX;
         }
-        classMeta.setGeneratedClassName(classMeta.getClassName() + generatedClassNameSuffix);
+        classMeta.setGeneratedClassName(generatedClassName);
 
         String generatedPackageName = annotation.packageName().isBlank() ? classMeta.getPackageName() : annotation.packageName();
         classMeta.setGeneratedPackageName(generatedPackageName);

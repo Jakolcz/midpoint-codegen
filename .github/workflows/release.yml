@@ -42,7 +42,7 @@ jobs:
           OSSRH_PASSWORD: ${{ secrets.OSSRH_PASSWORD }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: |
-          mvn -B clean deploy -P release -Dgpg.passphrase=${GPG_PASSPHRASE} --settings .github/maven-settings.xml
+          mvn -B clean deploy -P release --settings .github/maven-settings.xml
 
       - name: Configure Git identity
         run: |

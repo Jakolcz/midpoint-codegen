@@ -25,7 +25,7 @@ import org.identityconnectors.common.security.GuardedString;
 import java.util.List;
 
 /**
- * ConnId accepts only a single GuardedString as a password.
+ * ConnId accepts only a single GuardedString as a password, and finds the password ignoring case.
  */
 @ConnectorModel
 public class PasswordTypeClass {
@@ -35,7 +35,7 @@ public class PasswordTypeClass {
     private String id;
     @ConnectorAttribute("__PASSWORD__")
     private String password;
-    @ConnectorAttribute("__CURRENT_PASSWORD__")
+    @ConnectorAttribute("__current_password__")
     private List<GuardedString> currentPasswords;
 
     public String getId() {

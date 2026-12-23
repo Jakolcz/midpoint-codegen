@@ -14,20 +14,23 @@
  * limitations under the License.
  */
 
-package dev.kolacek.midpoint.codegen.processor.generator.exception;
+package dev.kolacek.generator.test;
 
-import javax.lang.model.element.Element;
+import dev.kolacek.midpoint.codegen.annotation.ConnectorModel;
+import dev.kolacek.midpoint.codegen.annotation.NameField;
+import dev.kolacek.midpoint.codegen.annotation.UidField;
 
-public class MissingGetterException extends RuntimeException {
+/**
+ * With the suffix, the generated class would be called "int".
+ */
+@ConnectorModel(suffix = "t")
+class in {
 
-    private final Element element;
+    @UidField
+    @NameField
+    private String id;
 
-    public MissingGetterException(Element element, String message) {
-        super(message);
-        this.element = element;
-    }
-
-    public Element getElement() {
-        return element;
+    public String getId() {
+        return id;
     }
 }

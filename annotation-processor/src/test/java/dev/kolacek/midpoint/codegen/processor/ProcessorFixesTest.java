@@ -78,12 +78,19 @@ public class ProcessorFixesTest {
     }
 
     @Test
-    public void uidFieldWithoutGetter() {
-        Compilation compilation = compileFailing("UidWithoutGetterClass.java");
+    public void identifierFieldsWithoutGetters() {
+        // Both are errors, reported once, under the default WARNING policy and under ERROR
+        for (String resource : List.of("UidWithoutGetterClass.java", "IdentifiersWithoutGettersClass.java")) {
+            Compilation compilation = Compiler.javac()
+                    .withProcessors(new MidPointModelProcessor())
+                    .compile(JavaFileObjects.forResource(resource));
 
-        CompilationSubject.assertThat(compilation).hadErrorContaining("getId")
-                .inFile(JavaFileObjects.forResource("UidWithoutGetterClass.java"))
-                .onLine(27);
+            CompilationSubject.assertThat(compilation).failed();
+            CompilationSubject.assertThat(compilation).hadErrorCount(2);
+            CompilationSubject.assertThat(compilation).hadWarningCount(0);
+            CompilationSubject.assertThat(compilation).hadErrorContaining("Expected getter name: 'getId'");
+            CompilationSubject.assertThat(compilation).hadErrorContaining("Expected getter name: 'getName'");
+        }
     }
 
     @Test
@@ -598,7 +605,7 @@ public class ProcessorFixesTest {
         CompilationSubject.assertThat(compilation).failed();
         CompilationSubject.assertThat(compilation).hadErrorCount(2);
         CompilationSubject.assertThat(compilation).hadErrorContaining("Attribute '__PASSWORD__' must be a single GuardedString").inFile(source).onLine(37);
-        CompilationSubject.assertThat(compilation).hadErrorContaining("Attribute '__CURRENT_PASSWORD__' must be a single GuardedString").inFile(source).onLine(39);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Attribute '__current_password__' must be a single GuardedString").inFile(source).onLine(39);
     }
 
     @Test
@@ -649,6 +656,13 @@ public class ProcessorFixesTest {
         Compilation compilation = compileFailing("InvalidSuffixClass.java");
 
         CompilationSubject.assertThat(compilation).hadErrorContaining("suffix '-Builders' doesn't give a valid class name");
+    }
+
+    @Test
+    public void suffixGivingAKeyword() {
+        Compilation compilation = compileFailing("KeywordNameClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("suffix 't' doesn't give a valid class name");
     }
 
     @Test

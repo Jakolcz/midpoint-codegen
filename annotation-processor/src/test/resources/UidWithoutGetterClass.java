@@ -27,8 +27,4 @@ public class UidWithoutGetterClass {
     private String id;
     @NameField
     private String name;
-
-    public String getName() {
-        return name;
-    }
 }
