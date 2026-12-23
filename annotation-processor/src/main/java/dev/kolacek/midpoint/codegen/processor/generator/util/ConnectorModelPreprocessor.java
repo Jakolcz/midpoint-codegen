@@ -222,7 +222,9 @@ public class ConnectorModelPreprocessor {
 
     /**
      * Prepares one field: finds its getter, whose return type gives the type of the attribute. A missing getter and an
-     * unsupported type are reported according to the policies of the model.
+     * unsupported type are reported according to the policies of the model, except for {@link UidField} and
+     * {@link NameField}, whose missing getter is always an error and whose unsupported type isn't reported unless
+     * {@link ConnectorAttribute} is present.
      *
      * @param fieldElement the field
      * @param annotation   the annotation of the model class

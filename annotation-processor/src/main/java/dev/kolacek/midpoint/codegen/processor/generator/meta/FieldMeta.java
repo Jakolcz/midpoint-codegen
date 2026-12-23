@@ -73,8 +73,9 @@ public class FieldMeta {
     }
 
     /**
-     * {@return the type of the attribute, or {@code null} if the field has no getter} It is the type of one value for an
-     * array, a collection or an {@code Optional}, and {@code String} for an enum.
+     * {@return the type of the attribute, or {@code null} if the field has no getter} It is the element type for an
+     * array (other than {@code byte[]} and {@code char[]}) or collection, the value type for an unwrapped
+     * {@code Optional}, and {@code String} for a single enum.
      */
     public TypeName getFieldType() {
         return fieldType;
@@ -83,7 +84,7 @@ public class FieldMeta {
     /**
      * Sets the type of the attribute.
      *
-     * @param fieldType the type of one value
+     * @param fieldType the type, as described in {@link #getFieldType()}
      */
     public void setFieldType(TypeName fieldType) {
         this.fieldType = fieldType;
@@ -209,7 +210,7 @@ public class FieldMeta {
     }
 
     /**
-     * {@return how to convert the enum value, empty if the attribute isn't an enum}
+     * {@return how to convert the enum value, empty if the attribute isn't a single enum}
      */
     public Optional<EnumMeta> getEnumMeta() {
         return Optional.ofNullable(enumMeta);

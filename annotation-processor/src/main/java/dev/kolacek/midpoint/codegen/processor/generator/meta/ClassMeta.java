@@ -111,8 +111,8 @@ public class ClassMeta {
     }
 
     /**
-     * {@return the fields of the model, including those that {@linkplain FieldMeta#isGenerated() give no attribute}, but not
-     * the static and {@code @IgnoreAttribute} ones}
+     * {@return the fields declared in the model, including those that {@linkplain FieldMeta#isGenerated() give no attribute},
+     * but not the static and {@code @IgnoreAttribute} ones}
      */
     public List<FieldMeta> getFields() {
         return fields;
