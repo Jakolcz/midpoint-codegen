@@ -16,8 +16,17 @@
 
 package dev.kolacek.midpoint.codegen.processor.generator.exception;
 
+/**
+ * The model has no {@code @UidField} or no {@code @NameField} with a getter, so its class can't be generated. The
+ * preprocessor has already reported the error.
+ */
 public class MissingIdentifierFieldException extends RuntimeException {
 
+    /**
+     * Creates an exception for one of the two fields.
+     *
+     * @param identifierType the missing field, {@code Uid} or {@code Name}
+     */
     public MissingIdentifierFieldException(String identifierType) {
         super("Missing required " + identifierType + " field in connector model");
     }

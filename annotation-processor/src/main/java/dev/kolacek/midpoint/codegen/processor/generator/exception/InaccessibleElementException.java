@@ -24,13 +24,25 @@ import javax.lang.model.element.Element;
  */
 public class InaccessibleElementException extends RuntimeException {
 
+    /**
+     * The element to report the error on.
+     */
     private final Element element;
 
+    /**
+     * Creates an exception that is reported as a compiler error.
+     *
+     * @param element the element to report the error on
+     * @param message the text of the error
+     */
     public InaccessibleElementException(Element element, String message) {
         super(message);
         this.element = element;
     }
 
+    /**
+     * {@return the element to report the error on}
+     */
     public Element getElement() {
         return element;
     }

@@ -32,6 +32,10 @@ import javax.lang.model.util.Types;
 import java.io.IOException;
 import java.util.Set;
 
+/**
+ * The annotation processor that generates a builders class for every class annotated with {@link ConnectorModel}, and
+ * reports the problems in the model as compiler messages.
+ */
 @AutoService(Processor.class)
 @SupportedAnnotationTypes({
         // All of them, or javac's -Xlint:processing warns that nobody claimed @UidField and the others
