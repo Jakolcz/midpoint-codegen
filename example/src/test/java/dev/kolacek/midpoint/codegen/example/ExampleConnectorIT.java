@@ -54,6 +54,9 @@ class ExampleConnectorIT {
         assertEquals(1, connectors.size());
         assertEquals("CodeGen Example Connector", connectors.get(0).getConnectorDisplayName());
         APIConfiguration configuration = connectors.get(0).createDefaultAPIConfiguration();
+        // midPoint registers no ConnId connector at all when one has no properties
+        assertEquals(List.of("emailDomain"), configuration.getConfigurationProperties().getPropertyNames());
+        configuration.getConfigurationProperties().setPropertyValue("emailDomain", "example.org");
         // By default ConnId drops the objects that don't match the filter, which would hide a connector that ignores it
         configuration.getResultsHandlerConfiguration().setFilteredResultsHandlerInValidationMode(true);
         connector = ConnectorFacadeFactory.getInstance().newInstance(configuration);
@@ -77,6 +80,7 @@ class ExampleConnectorIT {
 
         assertEquals(List.of("asmith"), names(found));
         assertEquals("2", found.get(0).getUid().getUidValue());
+        assertEquals(List.of("asmith@example.org"), found.get(0).getAttributeByName("mail").getValue());
         assertEquals(List.of("CONTRACTOR"), found.get(0).getAttributeByName("type").getValue());
         assertNull(found.get(0).getAttributeByName("phone"));
     }

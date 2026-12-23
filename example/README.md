@@ -54,11 +54,11 @@ mvn verify
 
 The generated classes are in `target/generated-sources/annotations`. The build also loads the finished JAR through ConnId, the connector framework of midPoint, and searches it. It doesn't start midPoint.
 
-To see the connector in midPoint, copy `target/example-connector-1.0-SNAPSHOT.jar` to the `icf-connectors` directory in the midPoint home directory and restart midPoint. See [Connector Setup](https://docs.evolveum.com/midpoint/reference/resources/connector-setup/).
+To see the connector in midPoint, copy `target/example-connector-1.0-SNAPSHOT.jar` to the `icf-connectors` directory in the midPoint home directory and restart midPoint. See [Connector Setup](https://docs.evolveum.com/midpoint/reference/resources/connector-setup/). It was tried in midPoint 4.8.15 and 4.11.1.
 
 ## Make it your own
 
-1. Replace `CompanyDirectory` with the client of your target system, and put its address and credentials in `ExampleConfiguration`.
+1. Replace `CompanyDirectory` with the client of your target system, and put its address and credentials in `ExampleConfiguration`. Keep at least one configuration property: midPoint fails on a connector without any, and then registers no ConnId connector at all.
 2. Replace `User` and `Group` with your own classes.
 3. Change the names in `pom.xml` and `Messages.properties`.
 4. If your connector needs libraries at runtime, such as an HTTP client or a JDBC driver, package them in `lib/` inside the JAR. Otherwise it fails with a `NoClassDefFoundError`. This plugin does it, and leaves out `provided` dependencies such as ConnId:

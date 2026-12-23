@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 class BuildersTest {
 
-    private final CompanyDirectory directory = new CompanyDirectory();
+    private final CompanyDirectory directory = new CompanyDirectory("example.com");
 
     @Test
     void sameSchema() {

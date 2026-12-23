@@ -24,11 +24,17 @@ import java.util.List;
  */
 class CompanyDirectory {
 
+    private final String emailDomain;
+
+    CompanyDirectory(String emailDomain) {
+        this.emailDomain = emailDomain;
+    }
+
     List<User> users() {
         return List.of(
-                new User("1", "jdoe", "jdoe@example.com", "+420 555 0100", true, User.Type.EMPLOYEE,
+                new User("1", "jdoe", "jdoe@" + emailDomain, "+420 555 0100", true, User.Type.EMPLOYEE,
                         List.of("staff", "admins"), ZonedDateTime.parse("2026-01-15T08:30:00Z")),
-                new User("2", "asmith", "asmith@example.com", null, false, User.Type.CONTRACTOR, List.of(), null));
+                new User("2", "asmith", "asmith@" + emailDomain, null, false, User.Type.CONTRACTOR, List.of(), null));
     }
 
     List<Group> groups() {

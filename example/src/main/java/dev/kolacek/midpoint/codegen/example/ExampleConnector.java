@@ -40,12 +40,13 @@ import java.util.List;
 @ConnectorClass(configurationClass = ExampleConfiguration.class, displayNameKey = "example.connector.display")
 public class ExampleConnector implements Connector, SchemaOp, SearchOp<Filter> {
 
-    private final CompanyDirectory directory = new CompanyDirectory();
-    private Configuration configuration;
+    private ExampleConfiguration configuration;
+    private CompanyDirectory directory;
 
     @Override
     public void init(Configuration configuration) {
-        this.configuration = configuration;
+        this.configuration = (ExampleConfiguration) configuration;
+        directory = new CompanyDirectory(this.configuration.getEmailDomain());
     }
 
     @Override
