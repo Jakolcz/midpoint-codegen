@@ -26,6 +26,8 @@ mvn -pl annotation-processor -am test -Dtest=BasicTest#test -Dsurefire.failIfNoS
 - **`codegen-core`**: the API that end users depend on: annotations (`@ConnectorModel`, `@ConnectorAttribute`, `@UidField`, `@NameField`, `@EnumAttribute`, `@IgnoreAttribute`), `ReportingPolicy` and `AnnotationDefaults` (the default values for annotation attributes live here, not inline). ConnId is `provided` scope here, only for the Javadoc links. All annotations use `RetentionPolicy.CLASS`, so they aren't visible via runtime reflection.
 - **`annotation-processor`**: the processor. It depends on `codegen-core`, ConnId (compile scope), and Palantir JavaPoet (`com.palantir.javapoet`, not `com.squareup`). Google AutoService's annotations and jsr305 are `provided`, so users don't get them on their processor path. `@AutoService(Processor.class)` generates the `META-INF/services` registration, which is why the module's own compiler plugin runs `auto-service` as an annotation processor.
 
+`example/` is a complete sample connector, but not a module: it has its own POM and uses the released CodeGen from Maven Central, so it neither tests local changes nor gets published. CI builds it with `mvn -B verify -f example/pom.xml`. Raise its `codegen.version` only after that version is on Maven Central. `BuildersTest` compares the generated builders with `HandWrittenBuilders`, and `ExampleConnectorIT` loads the packaged JAR as a ConnId bundle.
+
 ## Processor pipeline
 
 `MidPointModelProcessor` → `ConnectorObjectBuilderGenerator.generate()` → `ConnectorModelPreprocessor.prepareClassMeta()` → JavaPoet output via `Filer`.

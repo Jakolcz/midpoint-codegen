@@ -168,6 +168,8 @@ public void executeQuery(ObjectClass objectClass, Filter query, ResultsHandler h
 }
 ```
 
+The [example connector](example) is a complete project you can build and copy. It also has the hand-written code that CodeGen replaces.
+
 ## Reference
 
 ### Annotations
