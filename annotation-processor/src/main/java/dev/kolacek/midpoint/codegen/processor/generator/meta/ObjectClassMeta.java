@@ -19,9 +19,18 @@ package dev.kolacek.midpoint.codegen.processor.generator.meta;
 import com.palantir.javapoet.CodeBlock;
 import org.identityconnectors.framework.common.objects.ObjectClass;
 
+/**
+ * The ConnId object class of a connector model, as the generated code refers to it.
+ */
 public class ObjectClassMeta {
 
+    /**
+     * The object class {@link ObjectClass#ACCOUNT}.
+     */
     public static ObjectClassMeta ACCOUNT = new ObjectClassMeta(true, "ACCOUNT");
+    /**
+     * The object class {@link ObjectClass#GROUP}.
+     */
     public static ObjectClassMeta GROUP = new ObjectClassMeta(true, "GROUP");
 
     private final boolean fromConnId;
@@ -38,11 +47,22 @@ public class ObjectClassMeta {
         this(false, objectClassName);
     }
 
+    /**
+     * Constructs an ObjectClassMeta object.
+     *
+     * @param fromConnId      whether the object class is a constant of {@link ObjectClass}
+     * @param objectClassName the name of the constant, such as {@code ACCOUNT}, or of the custom object class
+     */
     protected ObjectClassMeta(boolean fromConnId, String objectClassName) {
         this.fromConnId = fromConnId;
         this.objectClassName = objectClassName;
     }
 
+    /**
+     * Returns a CodeBlock to be used in the {@link org.identityconnectors.framework.common.objects.ObjectClassInfoBuilder#setType(String)} method.
+     *
+     * @return a CodeBlock with the name of the object class
+     */
     public CodeBlock getObjectClassTypeCodeBlock() {
         CodeBlock.Builder builder = CodeBlock.builder();
 

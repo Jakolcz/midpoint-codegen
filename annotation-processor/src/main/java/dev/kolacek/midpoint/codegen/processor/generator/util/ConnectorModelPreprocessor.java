@@ -66,6 +66,10 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+/**
+ * Validates a class annotated with {@link ConnectorModel}, reports its problems and turns it into the {@link ClassMeta}
+ * that the generator works with.
+ */
 public class ConnectorModelPreprocessor {
 
     /**
@@ -91,12 +95,26 @@ public class ConnectorModelPreprocessor {
     private final Types typeUtils;
     private final MessagingService messagingService;
 
+    /**
+     * Creates a preprocessor that can be used for any number of models.
+     *
+     * @param elementUtils     the element utilities of the processing environment
+     * @param typeUtils        the type utilities of the processing environment
+     * @param messagingService where to report the problems in the models
+     */
     public ConnectorModelPreprocessor(Elements elementUtils, Types typeUtils, MessagingService messagingService) {
         this.elementUtils = elementUtils;
         this.typeUtils = typeUtils;
         this.messagingService = messagingService;
     }
 
+    /**
+     * Validates a connector model and prepares its names, object class and fields.
+     *
+     * @param classElement the class annotated with {@link ConnectorModel}
+     * @return the model, even if errors were reported
+     * @throws InaccessibleElementException if the generated class couldn't access something it calls, which is not reported yet
+     */
     public ClassMeta prepareClassMeta(TypeElement classElement) {
         // This is the annotation we can be sure is present
         ClassMeta classMeta = fromClassElement(classElement);
@@ -129,6 +147,13 @@ public class ConnectorModelPreprocessor {
         }
     }
 
+    /**
+     * Prepares the fields declared in the class, except the static and {@link IgnoreAttribute} ones, and reports attributes
+     * that ConnId would reject because of their name or flags.
+     *
+     * @param classElement the class annotated with {@link ConnectorModel}
+     * @return the fields, including those that {@linkplain FieldMeta#isGenerated() give no attribute}
+     */
     public List<FieldMeta> prepareFieldMetas(TypeElement classElement) {
         ConnectorModel annotation = classElement.getAnnotation(ConnectorModel.class);
         List<FieldMeta> fieldMetas = new LinkedList<>();
@@ -195,6 +220,16 @@ public class ConnectorModelPreprocessor {
                 && (fieldMeta.isMultivalued() || !TypeName.get(GuardedString.class).equals(fieldMeta.getFieldType()));
     }
 
+    /**
+     * Prepares one field: finds its getter, whose return type gives the type of the attribute. A missing getter and an
+     * unsupported type are reported according to the policies of the model, except for {@link UidField} and
+     * {@link NameField}, whose missing getter is always an error and whose unsupported type isn't reported unless
+     * {@link ConnectorAttribute} is present.
+     *
+     * @param fieldElement the field
+     * @param annotation   the annotation of the model class
+     * @return the field, even if it {@linkplain FieldMeta#isGenerated() gives no attribute}
+     */
     public FieldMeta prepareFieldMeta(VariableElement fieldElement, ConnectorModel annotation) {
         FieldMeta fieldMeta = basicFieldMetaFromAnnotation(fieldElement);
         fieldMeta.setFieldElement(fieldElement);
@@ -285,6 +320,12 @@ public class ConnectorModelPreprocessor {
         fieldMeta.setFieldType(typeName);
     }
 
+    /**
+     * Returns whether a type is {@link Optional}. {@code OptionalInt}, {@code OptionalLong} and {@code OptionalDouble} are not.
+     *
+     * @param type the type to check
+     * @return {@code true} for an {@code Optional} of anything, or a raw one
+     */
     public static boolean isOptional(TypeMirror type) {
         return type instanceof DeclaredType declaredType
                 && ((TypeElement) declaredType.asElement()).getQualifiedName().contentEquals(Optional.class.getCanonicalName());
