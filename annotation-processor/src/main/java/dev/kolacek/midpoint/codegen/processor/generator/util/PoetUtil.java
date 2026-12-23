@@ -45,8 +45,21 @@ public final class PoetUtil {
         return CodeBlock.builder()
                 .addStatement("$T $L = $L.$L()", getter.getReturnType(), value, ConnectorObjectBuilderGenerator.PARAM_CONNECTOR_BUILDER, getter.getSimpleName())
                 .beginControlFlow("if ($L != null)", value)
-                .addStatement("$L.addAttribute($S, $L.$L())", ConnectorObjectBuilderGenerator.BUILDER_NAME, fieldMeta.getName(), value,
-                        fieldMeta.getEnumMeta().get().getToStringMethod())
+                .add(addEnumString(fieldMeta, CodeBlock.of("$L", value)))
+                .endControlFlow()
+                .build();
+    }
+
+    /**
+     * Adds the String of a non-null enum value. The {@code @EnumAttribute} method may return null, which adds no
+     * attribute, like in {@link #addAttributeBlock}.
+     */
+    private static CodeBlock addEnumString(FieldMeta fieldMeta, CodeBlock enumValue) {
+        String string = fieldMeta.getFieldElement().getSimpleName() + "String";
+        return CodeBlock.builder()
+                .addStatement("$T $L = $L.$L()", String.class, string, enumValue, fieldMeta.getEnumMeta().get().getToStringMethod())
+                .beginControlFlow("if ($L != null)", string)
+                .addStatement("$L.addAttribute($S, $L)", ConnectorObjectBuilderGenerator.BUILDER_NAME, fieldMeta.getName(), string)
                 .endControlFlow()
                 .build();
     }
@@ -85,13 +98,14 @@ public final class PoetUtil {
      */
     public static CodeBlock addOptionalAttributeBlock(FieldMeta fieldMeta, ExecutableElement getter) {
         String optional = fieldMeta.getFieldElement().getSimpleName() + "Optional";
-        CodeBlock value = fieldMeta.getEnumMeta()
-                .map(enumMeta -> CodeBlock.of("$L.get().$L()", optional, enumMeta.getToStringMethod()))
-                .orElse(CodeBlock.of("$L.get()", optional));
+        CodeBlock value = CodeBlock.of("$L.get()", optional);
+        CodeBlock addValue = fieldMeta.getEnumMeta().isPresent()
+                ? addEnumString(fieldMeta, value)
+                : CodeBlock.builder().addStatement("$L.addAttribute($S, $L)", ConnectorObjectBuilderGenerator.BUILDER_NAME, fieldMeta.getName(), value).build();
         return CodeBlock.builder()
                 .addStatement("$T $L = $L.$L()", getter.getReturnType(), optional, ConnectorObjectBuilderGenerator.PARAM_CONNECTOR_BUILDER, getter.getSimpleName())
                 .beginControlFlow("if ($L != null && $L.isPresent())", optional, optional)
-                .addStatement("$L.addAttribute($S, $L)", ConnectorObjectBuilderGenerator.BUILDER_NAME, fieldMeta.getName(), value)
+                .add(addValue)
                 .endControlFlow()
                 .build();
     }

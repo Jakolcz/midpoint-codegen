@@ -34,6 +34,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 public class ProcessorFixesTest {
@@ -58,9 +59,15 @@ public class ProcessorFixesTest {
 
     @Test
     public void missingGetterWithErrorPolicy() {
-        Compilation compilation = compileFailing("MissingGetterErrorClass.java");
+        Compilation compilation = Compiler.javac()
+                .withProcessors(new MidPointModelProcessor())
+                .compile(JavaFileObjects.forResource("MissingGetterErrorClass.java"));
 
+        // Every missing getter is reported, not only the first
+        CompilationSubject.assertThat(compilation).failed();
+        CompilationSubject.assertThat(compilation).hadErrorCount(2);
         CompilationSubject.assertThat(compilation).hadErrorContaining("getDescription");
+        CompilationSubject.assertThat(compilation).hadErrorContaining("getPhone");
     }
 
     @Test
@@ -71,12 +78,19 @@ public class ProcessorFixesTest {
     }
 
     @Test
-    public void uidFieldWithoutGetter() {
-        Compilation compilation = compileFailing("UidWithoutGetterClass.java");
+    public void identifierFieldsWithoutGetters() {
+        // Both are errors, reported once, under the default WARNING policy and under ERROR
+        for (String resource : List.of("UidWithoutGetterClass.java", "IdentifiersWithoutGettersClass.java")) {
+            Compilation compilation = Compiler.javac()
+                    .withProcessors(new MidPointModelProcessor())
+                    .compile(JavaFileObjects.forResource(resource));
 
-        CompilationSubject.assertThat(compilation).hadErrorContaining("getId")
-                .inFile(JavaFileObjects.forResource("UidWithoutGetterClass.java"))
-                .onLine(27);
+            CompilationSubject.assertThat(compilation).failed();
+            CompilationSubject.assertThat(compilation).hadErrorCount(2);
+            CompilationSubject.assertThat(compilation).hadWarningCount(0);
+            CompilationSubject.assertThat(compilation).hadErrorContaining("Expected getter name: 'getId'");
+            CompilationSubject.assertThat(compilation).hadErrorContaining("Expected getter name: 'getName'");
+        }
     }
 
     @Test
@@ -560,6 +574,102 @@ public class ProcessorFixesTest {
         Assertions.assertTrue(info.getAttributeInfo().stream().noneMatch(attributeInfo -> attributeInfo.getName().equals("id")));
     }
 
+    @Test
+    public void recordIdentifier() {
+        JavaFileObject source = JavaFileObjects.forResource("RecordIdentifierClass.java");
+        Compilation compilation = compileFailing("RecordIdentifierClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("must not be a record").inFile(source).onLine(30);
+    }
+
+    @Test
+    public void connIdNamesInAnotherCase() {
+        JavaFileObject source = JavaFileObjects.forResource("ConnIdNameCaseClass.java");
+        Compilation compilation = Compiler.javac()
+                .withProcessors(new MidPointModelProcessor())
+                .compile(source);
+
+        CompilationSubject.assertThat(compilation).failed();
+        CompilationSubject.assertThat(compilation).hadErrorCount(2);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Attribute name '__uid__' is ConnId's uid or name").inFile(source).onLine(32);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Attribute name '__name__' is ConnId's uid or name").inFile(source).onLine(35);
+    }
+
+    @Test
+    public void passwordNotASingleGuardedString() {
+        JavaFileObject source = JavaFileObjects.forResource("PasswordTypeClass.java");
+        Compilation compilation = Compiler.javac()
+                .withProcessors(new MidPointModelProcessor())
+                .compile(source);
+
+        CompilationSubject.assertThat(compilation).failed();
+        CompilationSubject.assertThat(compilation).hadErrorCount(2);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Attribute '__PASSWORD__' must be a single GuardedString").inFile(source).onLine(37);
+        CompilationSubject.assertThat(compilation).hadErrorContaining("Attribute '__current_password__' must be a single GuardedString").inFile(source).onLine(39);
+    }
+
+    @Test
+    public void getterNameInTurkishLocale() {
+        Locale defaultLocale = Locale.getDefault();
+        // Turkish upper-cases i to a dotted capital I
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+        try {
+            compileAndRecompile("CustomPackageClass.java");
+        } finally {
+            Locale.setDefault(defaultLocale);
+        }
+    }
+
+    @Test
+    public void inheritedFieldsAreReported() {
+        Compilation compilation = compileAndRecompile("InheritedFieldsClass.java");
+
+        CompilationSubject.assertThat(compilation).hadWarningCount(1);
+        CompilationSubject.assertThat(compilation).hadWarningContaining("Fields inherited from InheritedFieldsGrandparent are left out: email, phone");
+    }
+
+    @Test
+    public void enumMethodReturningNullAddsNoAttribute() throws Exception {
+        ClassLoader loader = classLoader(compileAndRecompile("EnumMethodNullClass.java"));
+        Class<?> model = loader.loadClass("dev.kolacek.generator.test.EnumMethodNullClass");
+        Class<?> builders = loader.loadClass("dev.kolacek.generator.test.EnumMethodNullClassBuilders");
+
+        ConnectorObject object = ((ConnectorObjectBuilder) builders.getMethod("connectorObjectBuilder", model)
+                .invoke(null, model.getConstructor().newInstance())).build();
+
+        Assertions.assertNull(object.getAttributeByName("kind"));
+        Assertions.assertNull(object.getAttributeByName("optionalKind"));
+    }
+
+    @Test
+    public void allAnnotationsAreClaimed() {
+        Compilation compilation = Compiler.javac()
+                .withProcessors(new MidPointModelProcessor())
+                .withOptions("-Xlint:processing", "-Werror")
+                .compile(JavaFileObjects.forResource("CustomPackageClass.java"));
+
+        CompilationSubject.assertThat(compilation).succeededWithoutWarnings();
+    }
+
+    @Test
+    public void invalidSuffix() {
+        Compilation compilation = compileFailing("InvalidSuffixClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("suffix '-Builders' doesn't give a valid class name");
+    }
+
+    @Test
+    public void suffixGivingAKeyword() {
+        Compilation compilation = compileFailing("KeywordNameClass.java");
+
+        CompilationSubject.assertThat(compilation).hadErrorContaining("suffix 't' doesn't give a valid class name");
+    }
+
+    @Test
+    public void nonPublicGetterOfALeftOutField() {
+        compileAndRecompile("UnusedGetterClass.java");
+    }
+
     private static void assertAttributeInfo(ObjectClassInfo info, String name, Class<?> type, boolean multivalued) {
         AttributeInfo attributeInfo = attributeInfo(info, name);
         Assertions.assertEquals(type, attributeInfo.getType(), name);
@@ -592,7 +702,11 @@ public class ProcessorFixesTest {
         };
     }
 
-    private static Compilation compileAndRecompile(String resource) {
+    /**
+     * Compiles the fixture with the processor, then again together with the generated sources and without it, to prove
+     * the generated code itself compiles.
+     */
+    static Compilation compileAndRecompile(String resource) {
         JavaFileObject source = JavaFileObjects.forResource(resource);
 
         Compilation compilation = Compiler.javac()

@@ -59,7 +59,7 @@ public class AllTypesClass {
     // Left null: creating guarded values needs connector-framework-internal, which isn't on the test classpath
     private GuardedByteArray guardedByteArray;
     private GuardedString guardedString;
-    // A null array, which gives an attribute with no values
+    // A null array, which adds no attribute
     private GuardedString[] guardedStrings;
     private ZonedDateTime zonedDateTime = ZonedDateTime.of(2025, 1, 2, 3, 4, 5, 0, ZoneOffset.UTC);
     private Kind kind = Kind.SECOND;

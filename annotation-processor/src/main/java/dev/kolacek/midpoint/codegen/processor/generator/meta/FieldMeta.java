@@ -21,7 +21,6 @@ import com.palantir.javapoet.TypeName;
 import javax.annotation.Nullable;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.VariableElement;
-import java.util.Objects;
 import java.util.Optional;
 
 public class FieldMeta {
@@ -38,9 +37,6 @@ public class FieldMeta {
     private boolean supported;
     private VariableElement fieldElement;
 
-    public FieldMeta() {
-    }
-
     public FieldMeta(String name, String getterName, boolean required) {
         this.name = name;
         this.getterName = getterName;
@@ -51,16 +47,8 @@ public class FieldMeta {
         return name;
     }
 
-    public void setName(String name) {
-        this.name = name;
-    }
-
     public String getGetterName() {
         return getterName;
-    }
-
-    public void setGetterName(String getterName) {
-        this.getterName = getterName;
     }
 
     public TypeName getFieldType() {
@@ -73,10 +61,6 @@ public class FieldMeta {
 
     public boolean isRequired() {
         return required;
-    }
-
-    public void setRequired(boolean required) {
-        this.required = required;
     }
 
     public boolean isMultivalued() {
@@ -127,10 +111,6 @@ public class FieldMeta {
         this.nameField = nameField;
     }
 
-    public boolean isSupported() {
-        return supported;
-    }
-
     public void setSupported(boolean supported) {
         this.supported = supported;
     }
@@ -140,34 +120,5 @@ public class FieldMeta {
      */
     public boolean isGenerated() {
         return supported && getter != null;
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (!(o instanceof FieldMeta fieldMeta)) return false;
-        return required == fieldMeta.required && multivalued == fieldMeta.multivalued && Objects.equals(name, fieldMeta.name) && Objects.equals(getterName, fieldMeta.getterName)
-                && Objects.equals(fieldType, fieldMeta.fieldType) && Objects.equals(getter, fieldMeta.getter) && Objects.equals(enumMeta, fieldMeta.enumMeta)
-                && Objects.equals(uidField, fieldMeta.uidField) && Objects.equals(nameField, fieldMeta.nameField) && Objects.equals(supported, fieldMeta.supported);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(name, getterName, fieldType, required, multivalued, getter, enumMeta, uidField, nameField, supported);
-    }
-
-    @Override
-    public String toString() {
-        return "FieldMeta{" +
-                "name='" + name + '\'' +
-                ", getterName='" + getterName + '\'' +
-                ", fieldType=" + fieldType +
-                ", required=" + required +
-                ", multivalued=" + multivalued +
-                ", getter=" + getter +
-                ", enumMeta=" + enumMeta +
-                ", uidField=" + uidField +
-                ", nameField=" + nameField +
-                ", unsupported=" + supported +
-                '}';
     }
 }

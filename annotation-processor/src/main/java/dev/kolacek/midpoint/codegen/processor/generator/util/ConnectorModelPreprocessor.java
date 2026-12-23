@@ -23,7 +23,6 @@ import dev.kolacek.midpoint.codegen.config.AnnotationDefaults;
 import dev.kolacek.midpoint.codegen.config.ReportingPolicy;
 import dev.kolacek.midpoint.codegen.processor.MessagingService;
 import dev.kolacek.midpoint.codegen.processor.generator.exception.InaccessibleElementException;
-import dev.kolacek.midpoint.codegen.processor.generator.exception.MissingGetterException;
 import dev.kolacek.midpoint.codegen.processor.generator.meta.ClassMeta;
 import dev.kolacek.midpoint.codegen.processor.generator.meta.EnumMeta;
 import dev.kolacek.midpoint.codegen.processor.generator.meta.FieldMeta;
@@ -33,9 +32,11 @@ import org.identityconnectors.common.security.GuardedString;
 import org.identityconnectors.framework.common.objects.Attribute;
 import org.identityconnectors.framework.common.objects.Name;
 import org.identityconnectors.framework.common.objects.ObjectClass;
+import org.identityconnectors.framework.common.objects.OperationalAttributes;
 import org.identityconnectors.framework.common.objects.Uid;
 
 import javax.annotation.Nullable;
+import javax.lang.model.SourceVersion;
 import javax.lang.model.element.*;
 import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.DeclaredType;
@@ -96,6 +97,7 @@ public class ConnectorModelPreprocessor {
     public ClassMeta prepareClassMeta(TypeElement classElement) {
         // This is the annotation we can be sure is present
         ClassMeta classMeta = fromClassElement(classElement);
+        warnAboutInheritedFields(classElement);
 
         List<FieldMeta> fieldMetas = prepareFieldMetas(classElement);
 
@@ -104,6 +106,24 @@ public class ConnectorModelPreprocessor {
         classMeta.setFields(fieldMetas);
 
         return classMeta;
+    }
+
+    /**
+     * Only the fields declared in the model class become attributes, so without a warning the inherited ones would be
+     * missing unnoticed. {@code @IgnoreAttribute} on an inherited field silences it.
+     */
+    private void warnAboutInheritedFields(TypeElement classElement) {
+        TypeMirror superclass = classElement.getSuperclass();
+        while (typeUtils.asElement(superclass) instanceof TypeElement superclassElement) {
+            String fields = ElementFilter.fieldsIn(superclassElement.getEnclosedElements()).stream()
+                    .filter(field -> !field.getModifiers().contains(Modifier.STATIC) && field.getAnnotation(IgnoreAttribute.class) == null)
+                    .map(field -> field.getSimpleName().toString())
+                    .collect(Collectors.joining(", "));
+            if (!fields.isEmpty()) {
+                messagingService.warn(classElement, "Fields inherited from %s are left out: %s", superclassElement.getSimpleName(), fields);
+            }
+            superclass = superclassElement.getSuperclass();
+        }
     }
 
     public List<FieldMeta> prepareFieldMetas(TypeElement classElement) {
@@ -131,7 +151,11 @@ public class ConnectorModelPreprocessor {
                     messagingService.error(fieldElement, "Attribute name '%s' is already used by field %s", fieldMeta.getName(), other.getSimpleName());
                 }
                 if (misusesConnIdName(fieldMeta)) {
-                    messagingService.error(fieldElement, "Attribute name '%s' is ConnId's uid or name, only a String @UidField or @NameField may use it", fieldMeta.getName());
+                    messagingService.error(fieldElement, "Attribute name '%s' is ConnId's uid or name, only a String @UidField may be named exactly %s and a String @NameField exactly %s",
+                            fieldMeta.getName(), Uid.NAME, Name.NAME);
+                }
+                if (misusesPasswordName(fieldMeta)) {
+                    messagingService.error(fieldElement, "Attribute '%s' must be a single GuardedString", fieldMeta.getName());
                 }
             }
             fieldMetas.add(fieldMeta);
@@ -142,7 +166,8 @@ public class ConnectorModelPreprocessor {
 
     /**
      * ConnId reads an attribute named {@code __UID__} or {@code __NAME__}, in any case, as the object's uid or name,
-     * and accepts only a String value for it.
+     * and accepts only a String value for it. It builds a Uid or Name only from the exact name, so reading the uid of an
+     * object with a {@code __uid__} attribute throws.
      */
     private boolean misusesConnIdName(FieldMeta fieldMeta) {
         boolean uid = Uid.NAME.equalsIgnoreCase(fieldMeta.getName());
@@ -150,28 +175,39 @@ public class ConnectorModelPreprocessor {
             return false;
         }
         boolean identifierField = uid ? fieldMeta.isUidField() : fieldMeta.isNameField();
-        return !identifierField || !TypeName.get(String.class).equals(fieldMeta.getFieldType());
+        return !identifierField || !(uid ? Uid.NAME : Name.NAME).equals(fieldMeta.getName())
+                || !TypeName.get(String.class).equals(fieldMeta.getFieldType());
+    }
+
+    /**
+     * ConnId accepts only a single GuardedString as a password. It checks that only for the exact names, but looks the
+     * password up ignoring case, so reading a String {@code __password__} throws.
+     */
+    private boolean misusesPasswordName(FieldMeta fieldMeta) {
+        return (OperationalAttributes.PASSWORD_NAME.equalsIgnoreCase(fieldMeta.getName()) || OperationalAttributes.CURRENT_PASSWORD_NAME.equalsIgnoreCase(fieldMeta.getName()))
+                && (fieldMeta.isMultivalued() || !TypeName.get(GuardedString.class).equals(fieldMeta.getFieldType()));
     }
 
     public FieldMeta prepareFieldMeta(VariableElement fieldElement, ConnectorModel annotation) {
         FieldMeta fieldMeta = basicFieldMetaFromAnnotation(fieldElement);
         fieldMeta.setFieldElement(fieldElement);
+        fieldMeta.setUidField(fieldElement.getAnnotation(UidField.class) != null);
+        fieldMeta.setNameField(fieldElement.getAnnotation(NameField.class) != null);
         ExecutableElement getterElement = findGetter(fieldMeta.getGetterName(), fieldElement);
         ReportingPolicy missingGetterPolicy = annotation.missingGetterPolicy();
 
         if (getterElement == null) {
-            if (missingGetterPolicy == ReportingPolicy.ERROR) {
-                throw new MissingGetterException(fieldElement, fieldMeta.getGetterName());
+            String message = "Missing getter method for field '%s'. Expected getter name: '%s'.";
+            // Every object needs a uid and a name, so their getters are required whatever the policy
+            if (missingGetterPolicy == ReportingPolicy.ERROR || fieldMeta.isUidField() || fieldMeta.isNameField()) {
+                messagingService.error(fieldElement, message, fieldElement.getSimpleName(), fieldMeta.getGetterName());
             } else if (missingGetterPolicy == ReportingPolicy.WARNING) {
-                // Log a warning
-                messagingService.warn(fieldElement, "Missing getter method for field '%s'. Expected getter name: '%s'.", fieldElement.getSimpleName(), fieldMeta.getGetterName());
+                messagingService.warn(fieldElement, message, fieldElement.getSimpleName(), fieldMeta.getGetterName());
             }
         } else {
             fieldMeta.setGetter(getterElement);
         }
 
-        fieldMeta.setUidField(fieldElement.getAnnotation(UidField.class) != null);
-        fieldMeta.setNameField(fieldElement.getAnnotation(NameField.class) != null);
         handleTypeInfo(fieldMeta, fieldElement, annotation.unsupportedTypePolicy());
 
         return fieldMeta;
@@ -336,6 +372,10 @@ public class ConnectorModelPreprocessor {
             } else if (isConnIdAttribute(type)) {
                 // The generator passes a String to setUid/setName; a Uid or Name would be printed by its toString
                 messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must return the value, not a ConnId Attribute such as Uid or Name, for example its String value");
+            } else if (typeUtils.asElement(typeUtils.erasure(type)) instanceof TypeElement typeElement && typeElement.getKind() == ElementKind.RECORD) {
+                // The generated toString gives "UserId[value=abc]". The compiler doesn't tell it from a hand-written one,
+                // so every record is rejected.
+                messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must not be a record, whose toString() includes its name, return the record's value from getter %s() instead", fieldMeta.getGetterName());
             } else if (!hasOwnToString(type)) {
                 // Object.toString would give a different uid or name for each instance
                 messagingService.error(fieldMeta.getFieldElement(), "@UidField and @NameField must return a value with its own toString(), %s has none", typeUtils.erasure(type));
@@ -401,10 +441,14 @@ public class ConnectorModelPreprocessor {
 
         for (FieldMeta fieldMeta : fieldMetas) {
             ExecutableElement getter = fieldMeta.getGetter().orElse(null);
-            if (getter != null && !isAccessible(getter, generatedPackage)) {
+            if (getter == null || !fieldMeta.isGenerated() && !fieldMeta.isUidField() && !fieldMeta.isNameField()) {
+                // The generated class doesn't call the getter of a field that is left out
+                continue;
+            }
+            if (!isAccessible(getter, generatedPackage)) {
                 throw new InaccessibleElementException(getter, String.format("Getter %s must be public to be used by generated class %s", getter.getSimpleName(), generatedClass));
             }
-            if (getter == null || fieldMeta.getEnumMeta().isEmpty()) {
+            if (fieldMeta.getEnumMeta().isEmpty()) {
                 continue;
             }
             // The generated code calls the enum's toString method, and names the enum in the type of an Optional
@@ -473,7 +517,7 @@ public class ConnectorModelPreprocessor {
 
     private String getGetterName(VariableElement element) {
         String fieldName = element.getSimpleName().toString();
-        String capitalizedFieldName = fieldName.substring(0, 1).toUpperCase() + fieldName.substring(1);
+        String capitalizedFieldName = fieldName.substring(0, 1).toUpperCase(Locale.ROOT) + fieldName.substring(1);
 
         // Check if the field is boolean or not, booleans use "is" prefix
         boolean isBoolean = element.asType().getKind() == TypeKind.BOOLEAN;
@@ -490,7 +534,13 @@ public class ConnectorModelPreprocessor {
         classMeta.setPackageName(elementUtils.getPackageOf(classElement).getQualifiedName().toString());
 
         String generatedClassNameSuffix = annotation.suffix().isBlank() ? AnnotationDefaults.ConnectorModel.SUFFIX : annotation.suffix();
-        classMeta.setGeneratedClassName(classMeta.getClassName() + generatedClassNameSuffix);
+        String generatedClassName = classMeta.getClassName() + generatedClassNameSuffix;
+        if (!SourceVersion.isIdentifier(generatedClassName) || SourceVersion.isKeyword(generatedClassName)) {
+            messagingService.error(classElement, "suffix '%s' doesn't give a valid class name", generatedClassNameSuffix);
+            // JavaPoet throws for an invalid name, and with the default the other problems are still reported
+            generatedClassName = classMeta.getClassName() + AnnotationDefaults.ConnectorModel.SUFFIX;
+        }
+        classMeta.setGeneratedClassName(generatedClassName);
 
         String generatedPackageName = annotation.packageName().isBlank() ? classMeta.getPackageName() : annotation.packageName();
         classMeta.setGeneratedPackageName(generatedPackageName);

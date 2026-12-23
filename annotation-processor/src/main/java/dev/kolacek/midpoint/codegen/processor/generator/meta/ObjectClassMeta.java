@@ -19,15 +19,13 @@ package dev.kolacek.midpoint.codegen.processor.generator.meta;
 import com.palantir.javapoet.CodeBlock;
 import org.identityconnectors.framework.common.objects.ObjectClass;
 
-import java.util.Objects;
-
 public class ObjectClassMeta {
 
     public static ObjectClassMeta ACCOUNT = new ObjectClassMeta(true, "ACCOUNT");
     public static ObjectClassMeta GROUP = new ObjectClassMeta(true, "GROUP");
 
-    private boolean fromConnId;
-    private String objectClassName;
+    private final boolean fromConnId;
+    private final String objectClassName;
 
     /**
      * Constructs an ObjectClassMeta object with the specified object class name and the fromConnId flag set to false.
@@ -45,14 +43,6 @@ public class ObjectClassMeta {
         this.objectClassName = objectClassName;
     }
 
-    public boolean isFromConnId() {
-        return fromConnId;
-    }
-
-    public void setFromConnId(boolean fromConnId) {
-        this.fromConnId = fromConnId;
-    }
-
     public CodeBlock getObjectClassTypeCodeBlock() {
         CodeBlock.Builder builder = CodeBlock.builder();
 
@@ -63,10 +53,6 @@ public class ObjectClassMeta {
         }
 
         return builder.build();
-    }
-
-    public void setObjectClassName(String objectClassName) {
-        this.objectClassName = objectClassName;
     }
 
     /**
@@ -84,24 +70,5 @@ public class ObjectClassMeta {
         }
 
         return builder.build();
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (!(o instanceof ObjectClassMeta that)) return false;
-        return fromConnId == that.fromConnId && Objects.equals(objectClassName, that.objectClassName);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(fromConnId, objectClassName);
-    }
-
-    @Override
-    public String toString() {
-        return "ObjectClassMeta{" +
-                "fromConnId=" + fromConnId +
-                ", objectClassName='" + objectClassName + '\'' +
-                '}';
     }
 }
