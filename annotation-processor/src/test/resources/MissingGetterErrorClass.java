@@ -28,6 +28,7 @@ public class MissingGetterErrorClass {
     @NameField
     private String id;
     private String description;
+    private String phone;
 
     public String getId() {
         return id;

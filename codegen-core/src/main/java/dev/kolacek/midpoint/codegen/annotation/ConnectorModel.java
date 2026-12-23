@@ -27,7 +27,8 @@ import java.lang.annotation.Target;
 /**
  * Annotation that indicates that this class should be processed as a connector object and have ObjectClassInfoBuilder and ConnectorObjectInfoBuilder generated.
  * <p>
- * All fields of the class will be processed as connector attributes, unless they are annotated with {@link IgnoreAttribute} annotation.
+ * All non-static fields declared in the class itself will be processed as connector attributes, unless they are annotated with
+ * {@link IgnoreAttribute} annotation. Inherited fields are left out, and a warning lists them.
  * </p>
  *
  * @see ConnectorAttribute

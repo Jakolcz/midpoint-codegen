@@ -147,7 +147,7 @@ public class ConnectorObjectBuilderGenerator {
                 .findFirst()
                 .orElseThrow(() -> new MissingIdentifierFieldException(fieldName));
         if (field.getGetter().isEmpty()) {
-            throw new MissingGetterException(field.getFieldElement(), field.getGetterName(),
+            throw new MissingGetterException(field.getFieldElement(),
                     "Missing getter " + field.getGetterName() + " for " + fieldName + " field " + field.getName());
         }
         return field;

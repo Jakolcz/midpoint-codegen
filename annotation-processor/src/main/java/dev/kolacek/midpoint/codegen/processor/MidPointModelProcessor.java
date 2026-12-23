@@ -35,7 +35,8 @@ import java.util.Set;
 
 @AutoService(Processor.class)
 @SupportedAnnotationTypes({
-        "dev.kolacek.midpoint.codegen.annotation.ConnectorModel",
+        // All of them, or javac's -Xlint:processing warns that nobody claimed @UidField and the others
+        "dev.kolacek.midpoint.codegen.annotation.*",
 })
 public class MidPointModelProcessor extends AbstractProcessor {
 
