@@ -31,6 +31,9 @@ import java.lang.annotation.Target;
 @Target(ElementType.FIELD)
 public @interface EnumAttribute {
 
+    /**
+     * Default {@link #toStringMethod()}, which is {@link Enum#name()}.
+     */
     String DEFAULT_TO_STRING_METHOD = "name";
 
     /**

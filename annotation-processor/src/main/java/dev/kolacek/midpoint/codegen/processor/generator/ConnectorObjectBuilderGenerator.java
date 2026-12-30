@@ -37,9 +37,19 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
 
+/**
+ * Writes the generated class of a connector model, with its {@code objectClassInfoBuilder} and
+ * {@code connectorObjectBuilder} methods.
+ */
 public class ConnectorObjectBuilderGenerator {
 
+    /**
+     * Name of the generated {@code connectorObjectBuilder} method's parameter, which is the model object.
+     */
     public static final String PARAM_CONNECTOR_BUILDER = "data";
+    /**
+     * Name of the local variable that holds the builder in both generated methods.
+     */
     public static final String BUILDER_NAME = "builder";
 
     private final Elements elementUtils;
@@ -48,6 +58,14 @@ public class ConnectorObjectBuilderGenerator {
     private final Types typeUtils;
 
 
+    /**
+     * Creates a generator that can be used for any number of models.
+     *
+     * @param elementUtils     the element utilities of the processing environment
+     * @param messagingService where to report the problems in the models
+     * @param typeUtils        the type utilities of the processing environment
+     * @param filer            where to write the generated classes
+     */
     public ConnectorObjectBuilderGenerator(Elements elementUtils, MessagingService messagingService, Types typeUtils, Filer filer) {
         this.elementUtils = elementUtils;
         this.messagingService = messagingService;
@@ -55,6 +73,15 @@ public class ConnectorObjectBuilderGenerator {
         this.filer = filer;
     }
 
+    /**
+     * Generates the class of one connector model.
+     *
+     * @param classElement the class annotated with {@code @ConnectorModel}
+     * @throws IOException if the generated class can't be written
+     * @throws MissingIdentifierFieldException if the uid or name field or its getter is missing, which is already reported
+     * @throws dev.kolacek.midpoint.codegen.processor.generator.exception.InaccessibleElementException
+     *         if the generated class couldn't access something it calls, which is not reported yet
+     */
     public void generate(TypeElement classElement) throws IOException {
         ConnectorModelPreprocessor preprocessor = new ConnectorModelPreprocessor(elementUtils, typeUtils, messagingService);
         ClassMeta classMeta = preprocessor.prepareClassMeta(classElement);

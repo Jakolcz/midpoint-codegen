@@ -20,10 +20,19 @@ import dev.kolacek.midpoint.codegen.annotation.EnumAttribute;
 
 import javax.annotation.Nullable;
 
+/**
+ * Reads values of annotations that may be missing.
+ */
 public final class AnnotationUtil {
     private AnnotationUtil() {
     }
 
+    /**
+     * Returns the name of the method that converts an enum to a {@code String}.
+     *
+     * @param enumAttribute the annotation of the enum field, or {@code null} if it has none
+     * @return the method name, {@link EnumAttribute#DEFAULT_TO_STRING_METHOD} without the annotation
+     */
     public static String getEnumToString(@Nullable EnumAttribute enumAttribute) {
         if (enumAttribute == null) {
             return EnumAttribute.DEFAULT_TO_STRING_METHOD;

@@ -33,12 +33,19 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
+/**
+ * Builds the methods of the generated class, and the statements that add the attributes.
+ */
 public final class PoetUtil {
     private PoetUtil() {
     }
 
     /**
      * The getter is called once. Its enum type can be named, the preprocessor checks it is accessible.
+     *
+     * @param fieldMeta the field to add the attribute of
+     * @param getter    the field's getter
+     * @return the statements for the generated {@code connectorObjectBuilder} method
      */
     public static CodeBlock addEnumAttributeBlock(FieldMeta fieldMeta, ExecutableElement getter) {
         String value = fieldMeta.getFieldElement().getSimpleName() + "Value";
@@ -67,6 +74,10 @@ public final class PoetUtil {
     /**
      * A null value adds no attribute, like an empty Optional: ConnId would store it as {@code [null]}, which it
      * rejects for attributes such as {@code __PASSWORD__}. A primitive can't be null, so it is added as it is.
+     *
+     * @param fieldMeta the field to add the attribute of
+     * @param getter    the field's getter
+     * @return the statements for the generated {@code connectorObjectBuilder} method
      */
     public static CodeBlock addAttributeBlock(FieldMeta fieldMeta, ExecutableElement getter) {
         if (getter.getReturnType().getKind().isPrimitive()) {
@@ -95,6 +106,10 @@ public final class PoetUtil {
     /**
      * The getter is called once, and the attribute is added only when its Optional is non-null and present. An enum
      * value is converted like in {@link #addEnumAttributeBlock}.
+     *
+     * @param fieldMeta the field to add the attribute of
+     * @param getter    the field's getter
+     * @return the statements for the generated {@code connectorObjectBuilder} method
      */
     public static CodeBlock addOptionalAttributeBlock(FieldMeta fieldMeta, ExecutableElement getter) {
         String optional = fieldMeta.getFieldElement().getSimpleName() + "Optional";
@@ -114,6 +129,10 @@ public final class PoetUtil {
      * Passing an array to {@code addAttribute(String, Object...)} breaks for primitive arrays (one value of type int[])
      * and makes javac warn for object arrays, so the elements are copied into a list, which also boxes them. A null
      * array adds no attribute, like a null value in {@link #addAttributeBlock}.
+     *
+     * @param fieldMeta the field to add the attribute of
+     * @param getter    the field's getter
+     * @return the statements for the generated {@code connectorObjectBuilder} method
      */
     public static CodeBlock addArrayAttributeBlock(FieldMeta fieldMeta, ExecutableElement getter) {
         String fieldName = fieldMeta.getFieldElement().getSimpleName().toString();
@@ -132,10 +151,27 @@ public final class PoetUtil {
                 .build();
     }
 
+    /**
+     * Creates a public static method without parameters.
+     *
+     * @param name       the name of the method
+     * @param returnType the return type
+     * @param codeBlock  the body
+     * @return the method
+     */
     public static MethodSpec createMethod(String name, ClassName returnType, CodeBlock codeBlock) {
         return createMethod(name, returnType, codeBlock, null);
     }
 
+    /**
+     * Creates a public static method with at most one parameter.
+     *
+     * @param name       the name of the method
+     * @param returnType the return type
+     * @param codeBlock  the body
+     * @param parameter  the parameter, or {@code null} for none
+     * @return the method
+     */
     public static MethodSpec createMethod(String name, ClassName returnType, CodeBlock codeBlock, ParameterSpec parameter) {
         MethodSpec.Builder builder = MethodSpec.methodBuilder(name)
                 .addModifiers(Modifier.PUBLIC, Modifier.STATIC)

@@ -16,14 +16,25 @@
 
 package dev.kolacek.midpoint.codegen.processor.generator.meta;
 
+/**
+ * How the generated code converts an enum value to a {@code String}.
+ */
 public class EnumMeta {
 
     private final String toStringMethod;
 
+    /**
+     * Creates the conversion.
+     *
+     * @param toStringMethod the name of the enum's method that gives the {@code String}
+     */
     public EnumMeta(String toStringMethod) {
         this.toStringMethod = toStringMethod;
     }
 
+    /**
+     * {@return the name of the enum's method that gives the {@code String}}
+     */
     public String getToStringMethod() {
         return toStringMethod;
     }
